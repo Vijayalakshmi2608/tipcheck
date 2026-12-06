@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.local
+.dev.vars
+
+# release signing material — never commit a keystore or its passwords
+*.jks
+*.keystore
+.env.release
+/android/app/build/
+.DS_Store
+*.log
