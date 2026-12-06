@@ -117,6 +117,12 @@ jobs:
           # GitHub's x64 runner only needs the Seeker/modern Android ABI. Building
           # four React Native ABIs made the previous job run indefinitely without
           # publishing Gradle output. Keep the native build bounded and observable.
+          # RN's included build also asks Gradle to resolve the optional Foojay
+          # toolchain resolver. Java 17 is installed above, so avoid that extra
+          # network resolution and make the release independent of Plugin Portal
+          # availability. This edits only the disposable node_modules checkout.
+          sed -i '/foojay-resolver-convention/d' \
+            node_modules/@react-native/gradle-plugin/settings.gradle.kts
           sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8|' android/gradle.properties
           sed -i 's|^reactNativeArchitectures=.*|reactNativeArchitectures=arm64-v8a|' android/gradle.properties
           if ! grep -q '^org.gradle.caching=' android/gradle.properties; then
