@@ -126,9 +126,9 @@ jobs:
           (cd android && ./gradlew --no-daemon --console=plain --stacktrace \
             -PreactNativeArchitectures=arm64-v8a assembleRelease)
           mkdir -p artifacts
-          cp android/app/build/outputs/apk/release/app-release.apk \
-             "artifacts/tipcheck-${GITHUB_REF_NAME#v}.apk"
-          sha256sum "artifacts/tipcheck-${GITHUB_REF_NAME#v}.apk" | tee "artifacts/tipcheck-${GITHUB_REF_NAME#v}.sha256"
+          APK_NAME="tipcheck-${GITHUB_REF_NAME#v}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "artifacts/$APK_NAME"
+          (cd artifacts && sha256sum "$APK_NAME" | tee "${APK_NAME%.apk}.sha256")
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4
