@@ -7,13 +7,7 @@ import {
   type Claim,
   type ClaimWindow,
 } from '@/features/claim/claim'
-import type {
-  OhlcvResponse,
-  TokenDataResponse,
-  TokenHoldersResponse,
-  TokenInfoResponse,
-  TokenPoolsResponse,
-} from './types'
+import type { OhlcvResponse, TokenDataResponse, TokenInfoResponse, TokenPoolsResponse } from './types'
 
 /**
  * The thresholds that turn a number into a warning. They are named constants
@@ -32,7 +26,7 @@ export interface EvidenceRow {
   value: string
   /** The rule that produced this row, in plain words. */
   rule: string
-  /** The CoinGecko path the Worker called. */
+  /** The public GeckoTerminal path used for this row. */
   endpoint: string
   fetchedAt: string
 }
@@ -66,7 +60,6 @@ export interface ReportSources {
   token?: ReportSource
   info?: ReportSource
   pools?: ReportSource
-  holders?: ReportSource
   ohlcv?: ReportSource
   /** The hourly history, when the claim needs it and the daily one cannot answer. */
   claimOhlcv?: ReportSource
@@ -92,9 +85,6 @@ export interface TokenReport {
     change24hPct?: number
   }
   top10Pct?: number
-  /** How many holders the figure above covers, so the label can be exact. */
-  holderCount?: number
-  topHolders: Array<{ address: string; percentage: number }>
   security: {
     gtScore?: number
     honeypot?: boolean | 'unknown'
@@ -119,7 +109,6 @@ export interface BuildReportInput {
   token?: TokenDataResponse
   info?: TokenInfoResponse
   pools?: TokenPoolsResponse
-  holders?: TokenHoldersResponse
   ohlcv?: OhlcvResponse
   /** Hourly candles for the claimed window; daily ones answer longer claims. */
   claimOhlcv?: OhlcvResponse
@@ -133,11 +122,7 @@ function round(value: number, places = 1): number {
 }
 
 /** Close of the newest candle against the close at or before `hours` ago. */
-export function changeOverHours(
-  ohlcvList: number[][] | undefined,
-  hours: number,
-  now: number,
-): number | undefined {
+export function changeOverHours(ohlcvList: number[][] | undefined, hours: number, now: number): number | undefined {
   if (!ohlcvList?.length) return undefined
   const candles = ohlcvList
     .filter((candle) => candle.length >= 5 && Number.isFinite(candle[0]) && Number.isFinite(candle[4]))
@@ -154,32 +139,6 @@ export function changeOverHours(
 /** Close of the newest candle against the close at or before `days` ago. */
 export function changeOverDays(ohlcvList: number[][] | undefined, days: number, now: number): number | undefined {
   return changeOverHours(ohlcvList, days * 24, now)
-}
-
-/**
- * The wording for the holder figure. A token with four holders must not be
- * described as "top 10 holders": the label says exactly what was counted.
- */
-function holderWording(count: number | undefined, fromInfo: boolean) {
-  if (fromInfo || count === undefined || count >= 10) {
-    return {
-      label: 'Top 10 holders',
-      sentence: 'The top 10 holders own',
-      rule: 'Share of supply held by the ten largest wallets.',
-    }
-  }
-  if (count === 1) {
-    return {
-      label: 'Largest holder',
-      sentence: 'The largest holder owns',
-      rule: 'Share of supply held by the largest wallet, the only one the endpoint returned.',
-    }
-  }
-  return {
-    label: `Top ${count} holders (all listed)`,
-    sentence: `The ${count} largest holders, every one the endpoint returned, own`,
-    rule: `Share of supply held by the ${count} largest wallets, every holder the endpoint returned.`,
-  }
 }
 
 function primaryPool(pools: TokenPoolsResponse | undefined) {
@@ -207,23 +166,9 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   const poolVolume24hUsd = toNumber(poolAttributes?.volume_usd?.h24)
   const poolChange24hPct = toNumber(poolAttributes?.price_change_percentage?.h24)
 
-  const holderList = input.holders?.data.attributes.holders ?? []
-  const topHolders = holderList.map((holder) => ({
-    address: holder.address,
-    percentage: toNumber(holder.percentage) ?? 0,
-  }))
-  // Only the ten largest are counted, so the number matches a "top 10" label.
-  const countedHolders = topHolders.slice(0, 10)
-  const holderCount = countedHolders.length > 0 ? countedHolders.length : undefined
-  const fromHolderList = countedHolders.length
-    ? round(
-        countedHolders.reduce((sum, holder) => sum + holder.percentage, 0),
-        2,
-      )
-    : undefined
-  const top10Pct = fromHolderList ?? toNumber(infoAttributes?.holders?.distribution_percentage?.top_10)
-  const holderFromInfo = fromHolderList === undefined && top10Pct !== undefined
-  const holders = holderWording(holderCount, holderFromInfo)
+  // The public keyless API does not expose holder addresses. It may expose this
+  // aggregate in token info; use it only when CoinGecko actually returned it.
+  const top10Pct = toNumber(infoAttributes?.holders?.distribution_percentage?.top_10)
 
   const change7dPct = changeOverDays(input.ohlcv?.data.attributes.ohlcv_list, 7, input.now)
 
@@ -266,7 +211,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   }
   if (top10Pct !== undefined && top10Pct >= THRESHOLDS.holderConcentrationPct) {
     flags.push({
-      detail: `${holders.sentence} ${top10Pct.toFixed(1)}% of supply, at or above the ${THRESHOLDS.holderConcentrationPct}% line. A few wallets can move the price.`,
+      detail: `The top 10 holders own ${top10Pct.toFixed(1)}% of supply, at or above the ${THRESHOLDS.holderConcentrationPct}% line. A few wallets can move the price.`,
       id: 'holder_concentration',
       label: 'Concentrated ownership',
     })
@@ -292,7 +237,11 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     })
   }
 
-  const tokenEndpoint = `/onchain/networks/solana/tokens/${input.mint}`
+  const tokenEndpoint = `/networks/solana/tokens/${input.mint}`
+  const poolOhlcvEndpoint = (timeframe: 'hour' | 'day') =>
+    pool === undefined
+      ? `/networks/solana/pools/{pool}/ohlcv/${timeframe}`
+      : `/networks/solana/pools/${pool.attributes.address}/ohlcv/${timeframe}`
   if (input.claim && claimWindow) {
     add(
       'claim_actual',
@@ -300,9 +249,8 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
       claimActualPct === undefined ? undefined : formatPct(claimActualPct),
       `${claimWindow.timeframe === 'hour' ? 'Hourly' : 'Daily'} closes: the newest close against the close at or before ${claimWindow.hours} hours ago. ${claimSentence(input.claim)} A gap of up to ${MATCH_TOLERANCE_PCT} percentage points still counts as a match.`,
       // A day-length claim reuses the daily history; an hourly one has its own source.
-      input.sources.claimOhlcv ??
-        (claimWindow.timeframe === 'day' ? input.sources.ohlcv : undefined),
-      `/onchain/networks/solana/tokens/${input.mint}/ohlcv/${claimWindow.timeframe}`,
+      input.sources.claimOhlcv ?? (claimWindow.timeframe === 'day' ? input.sources.ohlcv : undefined),
+      poolOhlcvEndpoint(claimWindow.timeframe),
     )
   }
   add(
@@ -319,7 +267,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     poolChange24hPct === undefined ? undefined : formatPct(poolChange24hPct),
     'price_change_percentage.h24 of the largest pool for this token.',
     input.sources.pools,
-    `/onchain/networks/solana/tokens/${input.mint}/pools`,
+    `/networks/solana/tokens/${input.mint}/pools`,
   )
   add(
     'change7d',
@@ -327,7 +275,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     change7dPct === undefined ? undefined : formatPct(change7dPct),
     'Newest daily close against the close at or before 7 days ago, from token OHLCV.',
     input.sources.ohlcv,
-    `/onchain/networks/solana/tokens/${input.mint}/ohlcv/day`,
+    poolOhlcvEndpoint('day'),
   )
   add(
     'liquidity',
@@ -351,15 +299,15 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     ageHours === undefined ? undefined : formatAge(ageHours),
     `Now minus pool_created_at of the largest pool. A pool under ${THRESHOLDS.newPoolHours} hours old raises a flag.`,
     input.sources.pools,
-    `/onchain/networks/solana/tokens/${input.mint}/pools`,
+    `/networks/solana/tokens/${input.mint}/pools`,
   )
   add(
     'top10',
-    holders.label,
+    'Top 10 holder concentration',
     top10Pct === undefined ? undefined : `${top10Pct.toFixed(1)}%`,
-    `${holders.rule} At or above ${THRESHOLDS.holderConcentrationPct}% raises a flag.`,
-    input.sources.holders ?? input.sources.info,
-    `/onchain/networks/solana/tokens/${input.mint}/top_holders`,
+    'Aggregate top-10 holder distribution from token info. At or above the threshold raises a flag; holder addresses are not available on the public API.',
+    input.sources.info,
+    `/networks/solana/tokens/${input.mint}/info`,
   )
   add(
     'gt_score',
@@ -367,7 +315,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     security.gtScore === undefined ? undefined : String(round(security.gtScore, 1)),
     'GeckoTerminal security score from the token info endpoint. Reported as-is; TipCheck does not reinterpret it.',
     input.sources.info,
-    `/onchain/networks/solana/tokens/${input.mint}/info`,
+    `/networks/solana/tokens/${input.mint}/info`,
   )
   add(
     'honeypot',
@@ -381,7 +329,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
           : 'Not reported',
     'is_honeypot from the token info endpoint.',
     input.sources.info,
-    `/onchain/networks/solana/tokens/${input.mint}/info`,
+    `/networks/solana/tokens/${input.mint}/info`,
   )
   add(
     'authorities',
@@ -391,13 +339,14 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
       : `${security.mintAuthority ? 'Mint: retained' : 'Mint: revoked'} · ${security.freezeAuthority ? 'Freeze: retained' : 'Freeze: revoked'}`,
     'mint_authority and freeze_authority from the token info endpoint. A retained authority means someone can still mint or freeze.',
     input.sources.info,
-    `/onchain/networks/solana/tokens/${input.mint}/info`,
+    `/networks/solana/tokens/${input.mint}/info`,
   )
 
   const missing: string[] = []
   if (!input.token) missing.push('token data')
   if (!input.pools || (input.pools.data?.length ?? 0) === 0) missing.push('pools')
-  if (!input.holders && !infoAttributes?.holders) missing.push('holders')
+  missing.push('top holder addresses (Cannot verify on the public API)')
+  if (!infoAttributes?.holders?.distribution_percentage?.top_10) missing.push('holder concentration')
   if (!input.ohlcv || change7dPct === undefined) missing.push('price history')
   if (!input.info) missing.push('token info')
   if (input.claim && claimActualPct === undefined) missing.push('price history for the claimed window')
@@ -410,7 +359,6 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     evidence,
     fetchedAt: input.sources.token?.fetchedAt ?? new Date(input.now).toISOString(),
     flags,
-    holderCount,
     liquidityUsd,
     mint: input.mint,
     missing: [...new Set(missing)],
@@ -432,7 +380,6 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     security,
     symbol: attributes?.symbol ?? infoAttributes?.symbol ?? '???',
     top10Pct,
-    topHolders,
     verdict: input.claim ? buildClaimVerdict(input.claim, claimActualPct) : NO_CLAIM_VERDICT,
     volume24hUsd,
   }

@@ -1,7 +1,14 @@
 /**
- * The only network client in the app: talks to the TipCheck Worker, never to
- * CoinGecko directly, so no key can end up in the bundle.
+ * Direct client for CoinGecko's public GeckoTerminal API.
+ *
+ * This API is keyless. The app deliberately sends no CoinGecko credential.
  */
+
+export const GECKO_TERMINAL_BASE_URL = 'https://api.geckoterminal.com/api/v2'
+export const PUBLIC_CACHE_TTL_MS = 60_000
+const MAX_RATE_LIMIT_RETRIES = 2
+const RETRY_DELAYS_MS = [250, 750]
+const PUBLIC_API_VERSION = '20230203'
 
 export class ApiError extends Error {
   constructor(
@@ -16,70 +23,99 @@ export class ApiError extends Error {
 
 export interface ApiResponse<T> {
   data: T
-  /** The CoinGecko path the Worker actually called, from x-tipcheck-upstream. */
+  /** The public GeckoTerminal path used for this response. */
   upstream: string
-  /** When the Worker fetched it, from x-tipcheck-fetched-at. */
+  /** Client fetch time; the public API does not provide a TipCheck timestamp header. */
   fetchedAt: string
 }
 
 export interface RequestOptions {
   baseUrl?: string
   fetcher?: typeof fetch
+  now?: () => number
+  sleep?: (milliseconds: number) => Promise<void>
 }
 
-const CONFIG_MESSAGE =
-  'This build has no data service. Set EXPO_PUBLIC_API_BASE_URL to the TipCheck Worker URL and rebuild.'
+interface CacheEntry {
+  expiresAt: number
+  response: ApiResponse<unknown>
+}
 
-export function resolveBaseUrl(): string {
-  return (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').replace(/\/+$/, '')
+const cache = new Map<string, CacheEntry>()
+
+const RATE_LIMIT_MESSAGE =
+  'CoinGecko public data is rate-limited right now. Please wait about a minute before trying again.'
+
+const defaultSleep = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds))
+
+export function clearApiCache() {
+  cache.clear()
 }
 
 export async function getJson<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-  const baseUrl = options.baseUrl ?? resolveBaseUrl()
-  if (!baseUrl) throw new ApiError('NOT_CONFIGURED', CONFIG_MESSAGE)
-
+  const baseUrl = options.baseUrl ?? GECKO_TERMINAL_BASE_URL
+  const now = options.now ?? Date.now
   const fetcher = options.fetcher ?? fetch
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 15_000)
+  const sleep = options.sleep ?? defaultSleep
+  const url = `${baseUrl.replace(/\/+$/, '')}${path}`
+  const cached = cache.get(url)
 
-  let response: Response
-  try {
-    response = await fetcher(`${baseUrl}${path}`, {
-      headers: { accept: 'application/json' },
-      signal: controller.signal,
-    })
-  } catch {
-    throw new ApiError('OFFLINE', 'Could not reach TipCheck. Check your connection and try again.')
-  } finally {
-    clearTimeout(timeout)
+  if (cached && cached.expiresAt > now()) {
+    return cached.response as ApiResponse<T>
+  }
+  if (cached) cache.delete(url)
+
+  let response: Response | undefined
+  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 15_000)
+    try {
+      response = await fetcher(url, {
+        headers: {
+          accept: `application/json;version=${PUBLIC_API_VERSION}`,
+        },
+        signal: controller.signal,
+      })
+    } catch {
+      throw new ApiError('OFFLINE', 'Could not reach CoinGecko. Check your connection and try again.')
+    } finally {
+      clearTimeout(timeout)
+    }
+
+    if (response.status !== 429 || attempt === MAX_RATE_LIMIT_RETRIES) break
+    await sleep(RETRY_DELAYS_MS[attempt])
   }
 
+  if (!response) throw new ApiError('OFFLINE', 'Could not reach CoinGecko. Check your connection and try again.')
+
   if (!response.ok) {
-    let code = `HTTP_${response.status}`
-    let message = 'The data service could not answer that. Try again shortly.'
+    if (response.status === 429) throw new ApiError('RATE_LIMITED', RATE_LIMIT_MESSAGE, response.status)
+    let message = 'CoinGecko could not answer that check. Try again shortly.'
     try {
-      const body = (await response.json()) as { error?: { code?: string; message?: string } }
-      if (body.error?.code) code = body.error.code
-      if (body.error?.message) message = body.error.message
+      const body = (await response.json()) as { error?: { message?: string }; status?: { error_message?: string } }
+      message = body.error?.message ?? body.status?.error_message ?? message
     } catch {
       // A non-JSON body changes nothing: the status already says it failed.
     }
-    throw new ApiError(code, message, response.status)
+    throw new ApiError(`HTTP_${response.status}`, message, response.status)
   }
 
-  const data = (await response.json()) as T
-  return {
-    data,
-    fetchedAt: response.headers.get('x-tipcheck-fetched-at') ?? new Date().toISOString(),
-    upstream: response.headers.get('x-tipcheck-upstream') ?? path,
+  const result: ApiResponse<T> = {
+    data: (await response.json()) as T,
+    fetchedAt: new Date(now()).toISOString(),
+    upstream: path,
   }
+  cache.set(url, { expiresAt: now() + PUBLIC_CACHE_TTL_MS, response: result })
+  return result
 }
 
-/** The token paths the Worker allowlists. */
+/** Public GeckoTerminal paths used by the app. */
 export const tokenPaths = {
-  holders: (mint: string) => `/v1/token/${mint}/holders`,
-  info: (mint: string) => `/v1/token/${mint}/info`,
-  ohlcv: (mint: string, timeframe: 'hour' | 'day') => `/v1/token/${mint}/ohlcv?timeframe=${timeframe}`,
-  pools: (mint: string) => `/v1/token/${mint}/pools`,
-  token: (mint: string) => `/v1/token/${mint}`,
+  info: (mint: string) => `/networks/solana/tokens/${mint}/info`,
+  pools: (mint: string) => `/networks/solana/tokens/${mint}/pools`,
+  token: (mint: string) => `/networks/solana/tokens/${mint}`,
+}
+
+export const poolPaths = {
+  ohlcv: (pool: string, timeframe: 'hour' | 'day') => `/networks/solana/pools/${pool}/ohlcv/${timeframe}?limit=1000`,
 }

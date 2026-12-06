@@ -1,7 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { ApiError, getJson, tokenPaths } from './api-client'
-
-const BASE = 'https://tipcheck-api.example'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, clearApiCache, GECKO_TERMINAL_BASE_URL, getJson, poolPaths, tokenPaths } from './api-client'
 
 function respond(body: unknown, init: ResponseInit = {}) {
   return new Response(JSON.stringify(body), {
@@ -11,63 +9,63 @@ function respond(body: unknown, init: ResponseInit = {}) {
   })
 }
 
+beforeEach(() => clearApiCache())
+
 describe('getJson', () => {
-  it('refuses to run without a configured Worker URL', async () => {
-    const fetcher = vi.fn()
-    await expect(getJson('/v1/token/x', { baseUrl: '', fetcher })).rejects.toMatchObject({
-      code: 'NOT_CONFIGURED',
-    })
-    expect(fetcher).not.toHaveBeenCalled()
-  })
+  it('calls the public GeckoTerminal API without a configured proxy or API key', async () => {
+    const fetcher = vi.fn(async () => respond({ data: { ok: true } }))
 
-  it('returns the payload with the endpoint and timestamp from the Worker headers', async () => {
-    const fetcher = vi.fn(async () =>
-      respond(
-        { data: { ok: true } },
-        {
-          headers: {
-            'x-tipcheck-fetched-at': '2026-12-06T10:00:00.000Z',
-            'x-tipcheck-upstream': '/onchain/networks/solana/tokens/abc/info',
-          },
-        },
-      ),
-    )
-
-    const result = await getJson<{ data: { ok: boolean } }>(tokenPaths.info('abc'), { baseUrl: BASE, fetcher })
+    const result = await getJson<{ data: { ok: boolean } }>(tokenPaths.info('abc'), { fetcher })
 
     expect(fetcher).toHaveBeenCalledWith(
-      `${BASE}/v1/token/abc/info`,
-      expect.objectContaining({ headers: { accept: 'application/json' } }),
+      `${GECKO_TERMINAL_BASE_URL}/networks/solana/tokens/abc/info`,
+      expect.objectContaining({
+        headers: { accept: 'application/json;version=20230203' },
+      }),
     )
     expect(result.data).toEqual({ data: { ok: true } })
-    expect(result.upstream).toBe('/onchain/networks/solana/tokens/abc/info')
-    expect(result.fetchedAt).toBe('2026-12-06T10:00:00.000Z')
+    expect(result.upstream).toBe('/networks/solana/tokens/abc/info')
   })
 
-  it('passes the Worker error code and message straight through', async () => {
-    const fetcher = vi.fn(async () =>
-      respond(
-        {
-          error: {
-            code: 'RATE_LIMITED',
-            message: 'Too many checks right now. Try again in a minute.',
-          },
-        },
-        { status: 429 },
-      ),
-    )
+  it('serves the same URL from the client cache for 60 seconds', async () => {
+    let clock = 10_000
+    const fetcher = vi.fn(async () => respond({ data: { count: fetcher.mock.calls.length } }))
 
-    const error = await getJson('/v1/token/abc', { baseUrl: BASE, fetcher }).catch((caught) => caught)
+    await getJson(tokenPaths.token('abc'), { fetcher, now: () => clock })
+    clock += 59_999
+    await getJson(tokenPaths.token('abc'), { fetcher, now: () => clock })
+    expect(fetcher).toHaveBeenCalledTimes(1)
 
+    clock += 1
+    await getJson(tokenPaths.token('abc'), { fetcher, now: () => clock })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries HTTP 429 with backoff and gives a clear rate-limit message', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(respond({}, { status: 429 }))
+      .mockResolvedValueOnce(respond({}, { status: 429 }))
+      .mockResolvedValueOnce(respond({ data: { ok: true } }))
+    const sleep = vi.fn(async () => undefined)
+
+    await getJson('/networks/solana/tokens/abc', { fetcher, sleep })
+
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(sleep).toHaveBeenCalledTimes(2)
+
+    fetcher.mockReset()
+    fetcher.mockResolvedValue(respond({}, { status: 429 }))
+    const error = await getJson('/networks/solana/tokens/xyz', { fetcher, sleep }).catch((caught) => caught)
     expect(error).toBeInstanceOf(ApiError)
     expect(error.code).toBe('RATE_LIMITED')
     expect(error.status).toBe(429)
-    expect(error.message).toBe('Too many checks right now. Try again in a minute.')
+    expect(error.message).toContain('rate-limited')
   })
 
   it('falls back to a readable message for a non-JSON failure', async () => {
     const fetcher = vi.fn(async () => new Response('<html>bad gateway</html>', { status: 502 }))
-    const error = await getJson('/v1/token/abc', { baseUrl: BASE, fetcher }).catch((caught) => caught)
+    const error = await getJson('/networks/solana/tokens/abc', { fetcher }).catch((caught) => caught)
 
     expect(error.code).toBe('HTTP_502')
     expect(error.message).toContain('could not answer')
@@ -77,19 +75,18 @@ describe('getJson', () => {
     const fetcher = vi.fn(async () => {
       throw new TypeError('Network request failed')
     })
-    const error = await getJson('/v1/token/abc', { baseUrl: BASE, fetcher }).catch((caught) => caught)
+    const error = await getJson('/networks/solana/tokens/abc', { fetcher }).catch((caught) => caught)
 
     expect(error.code).toBe('OFFLINE')
     expect(error.message).toContain('Check your connection')
   })
 })
 
-describe('tokenPaths', () => {
-  it('builds only allowlisted Worker paths', () => {
-    expect(tokenPaths.token('abc')).toBe('/v1/token/abc')
-    expect(tokenPaths.info('abc')).toBe('/v1/token/abc/info')
-    expect(tokenPaths.pools('abc')).toBe('/v1/token/abc/pools')
-    expect(tokenPaths.holders('abc')).toBe('/v1/token/abc/holders')
-    expect(tokenPaths.ohlcv('abc', 'day')).toBe('/v1/token/abc/ohlcv?timeframe=day')
+describe('public paths', () => {
+  it('builds network-scoped token and pool paths', () => {
+    expect(tokenPaths.token('abc')).toBe('/networks/solana/tokens/abc')
+    expect(tokenPaths.info('abc')).toBe('/networks/solana/tokens/abc/info')
+    expect(tokenPaths.pools('abc')).toBe('/networks/solana/tokens/abc/pools')
+    expect(poolPaths.ohlcv('pool', 'day')).toBe('/networks/solana/pools/pool/ohlcv/day?limit=1000')
   })
 })

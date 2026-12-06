@@ -1,3 +1,0 @@
-# Copy to worker/.dev.vars (gitignored) for local `npm run dev`.
-# On a deployed Worker use: npx wrangler secret put COINGECKO_API_KEY
-COINGECKO_API_KEY=

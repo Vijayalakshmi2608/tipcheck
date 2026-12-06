@@ -1,22 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { buildTokenReport, changeOverDays, NO_CLAIM_VERDICT, THRESHOLDS } from './report'
-import type {
-  OhlcvResponse,
-  TokenDataResponse,
-  TokenHoldersResponse,
-  TokenInfoResponse,
-  TokenPoolsResponse,
-} from './types'
+import type { OhlcvResponse, TokenDataResponse, TokenInfoResponse, TokenPoolsResponse } from './types'
 
 const MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const NOW = Date.parse('2026-12-06T12:00:00.000Z')
 
 const sources = {
-  holders: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/onchain/networks/solana/tokens/${MINT}/top_holders` },
-  info: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/onchain/networks/solana/tokens/${MINT}/info` },
-  ohlcv: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/onchain/networks/solana/tokens/${MINT}/ohlcv/day` },
-  pools: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/onchain/networks/solana/tokens/${MINT}/pools` },
-  token: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/onchain/networks/solana/tokens/${MINT}` },
+  info: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/networks/solana/tokens/${MINT}/info` },
+  ohlcv: {
+    fetchedAt: '2026-12-06T11:59:00.000Z',
+    upstream: '/networks/solana/pools/PoolAddress111111111111111111111111111111/ohlcv/day?limit=1000',
+  },
+  pools: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/networks/solana/tokens/${MINT}/pools` },
+  token: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/networks/solana/tokens/${MINT}` },
 }
 
 function tokenData(overrides: Partial<TokenDataResponse['data']['attributes']> = {}): TokenDataResponse {
@@ -71,26 +67,6 @@ function pools(
   }
 }
 
-function holders(percentages: number[]): TokenHoldersResponse {
-  return {
-    data: {
-      attributes: {
-        holders: percentages.map((percentage, index) => ({
-          address: `Holder${index}`,
-          amount: '1000',
-          label: null,
-          percentage: String(percentage),
-          rank: index + 1,
-          value: '1000',
-        })),
-        last_updated_at: '2026-12-06T11:00:00.000Z',
-      },
-      id: `solana_${MINT}`,
-      type: 'top_holder',
-    },
-  }
-}
-
 function info(overrides: Partial<TokenInfoResponse['data']['attributes']> = {}): TokenInfoResponse {
   return {
     data: {
@@ -101,6 +77,7 @@ function info(overrides: Partial<TokenInfoResponse['data']['attributes']> = {}):
         freeze_authority: null,
         gt_score: 71.5,
         gt_verified: true,
+        holders: { distribution_percentage: { top_10: '25' } },
         image_url: null,
         is_honeypot: false,
         mint_authority: null,
@@ -123,7 +100,6 @@ function build(
     token?: TokenDataResponse
     info?: TokenInfoResponse
     pools?: TokenPoolsResponse
-    holders?: TokenHoldersResponse
     ohlcv?: OhlcvResponse
     claim?: { claimedPct: number; window: '1h' | '24h' | '7d' | '30d' }
     claimOhlcv?: OhlcvResponse
@@ -136,7 +112,6 @@ function build(
   return buildTokenReport({
     claim: overrides.claim,
     claimOhlcv: overrides.claimOhlcv,
-    holders: pick('holders', holders([6, 5, 4, 3, 2, 1, 1, 1, 1, 1])),
     info: pick('info', info()),
     mint: MINT,
     now: NOW,
@@ -172,7 +147,7 @@ describe('buildTokenReport', () => {
     const report = build({
       pools: pools(2),
       token: tokenData({ total_reserve_in_usd: '49999' }),
-      holders: holders([30, 20, 10, 1, 1, 1, 1, 1, 1, 1]),
+      info: info({ holders: { distribution_percentage: { top_10: '65' } } }),
     })
 
     const ids = report.flags.map((flag) => flag.id)
@@ -188,7 +163,7 @@ describe('buildTokenReport', () => {
 
   it('does not flag values that sit exactly on the threshold', () => {
     const report = build({
-      holders: holders([49.9, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      info: info({ holders: { distribution_percentage: { top_10: '49.9' } } }),
       pools: pools(24),
       token: tokenData({ total_reserve_in_usd: String(THRESHOLDS.lowLiquidityUsd) }),
     })
@@ -207,7 +182,7 @@ describe('buildTokenReport', () => {
 
     const price = report.evidence.find((row) => row.id === 'price')
     expect(price).toEqual({
-      endpoint: `/onchain/networks/solana/tokens/${MINT}`,
+      endpoint: `/networks/solana/tokens/${MINT}`,
       fetchedAt: sources.token.fetchedAt,
       id: 'price',
       label: 'Price',
@@ -216,7 +191,7 @@ describe('buildTokenReport', () => {
     })
 
     for (const row of report.evidence) {
-      expect(row.endpoint.startsWith('/onchain/networks/solana/'), row.id).toBe(true)
+      expect(row.endpoint.startsWith('/networks/solana/'), row.id).toBe(true)
       expect(row.fetchedAt, row.id).toBe(sources.token.fetchedAt)
       expect(row.rule.length, row.id).toBeGreaterThan(10)
     }
@@ -224,32 +199,24 @@ describe('buildTokenReport', () => {
 
   it('says which data is missing instead of guessing it', () => {
     const report = build({
-      holders: undefined,
       ohlcv: undefined,
       info: info({ holders: undefined }),
     })
 
-    expect(report.missing).toEqual(['holders', 'price history'])
+    expect(report.missing).toEqual([
+      'top holder addresses (Cannot verify on the public API)',
+      'holder concentration',
+      'price history',
+    ])
     expect(report.evidence.find((row) => row.id === 'top10')).toBeUndefined()
   })
 
-  it('names the number of holders it actually counted', () => {
-    expect(build().evidence.find((row) => row.id === 'top10')?.label).toBe('Top 10 holders')
-
-    const four = build({ holders: holders([30, 20, 10, 5]) })
-    expect(four.holderCount).toBe(4)
-    expect(four.evidence.find((row) => row.id === 'top10')?.label).toBe('Top 4 holders (all listed)')
-    expect(four.flags.find((flag) => flag.id === 'holder_concentration')?.detail).toContain('4 largest holders')
-
-    const one = build({ holders: holders([75]) })
-    expect(one.evidence.find((row) => row.id === 'top10')?.label).toBe('Largest holder')
-    expect(one.flags.find((flag) => flag.id === 'holder_concentration')?.detail).toContain('largest holder owns')
-
-    // Only the ten largest are summed, so a longer list cannot inflate the figure.
-    const fourteen = build({ holders: holders(Array.from({ length: 14 }, () => 2)) })
-    expect(fourteen.holderCount).toBe(10)
-    expect(fourteen.top10Pct).toBe(20)
-    expect(fourteen.evidence.find((row) => row.id === 'top10')?.label).toBe('Top 10 holders')
+  it('uses public aggregate top-10 concentration without pretending to have holder addresses', () => {
+    const report = build({ info: info({ holders: { distribution_percentage: { top_10: '65' } } }) })
+    expect(report.top10Pct).toBe(65)
+    expect(report.evidence.find((row) => row.id === 'top10')?.label).toBe('Top 10 holder concentration')
+    expect(report.flags.find((flag) => flag.id === 'holder_concentration')).toBeDefined()
+    expect(report.missing).toContain('top holder addresses (Cannot verify on the public API)')
   })
 
   it('checks a claim against the closes over the window it names', () => {

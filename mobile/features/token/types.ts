@@ -2,8 +2,8 @@
  * The slice of CoinGecko's Onchain responses TipCheck reads.
  *
  * Field names come from the published OpenAPI schemas for
- * /onchain/networks/{network}/tokens/{address}, .../info, .../pools,
- * .../top_holders and .../ohlcv/{timeframe}. Everything numeric arrives as a
+ * /networks/{network}/tokens/{address}, .../info, .../pools and
+ * /networks/{network}/pools/{address}/ohlcv/{timeframe}. Everything numeric arrives as a
  * string, so parsing happens in one place (see report.ts).
  */
 
@@ -91,24 +91,6 @@ export interface TokenPoolsResponse {
     attributes: PoolAttributes
     relationships?: { base_token?: { data?: { id?: string } }; dex?: { data?: { id?: string } } }
   }>
-}
-
-export interface TokenHoldersResponse {
-  data: {
-    id: string
-    type: string
-    attributes: {
-      last_updated_at: string
-      holders: Array<{
-        rank: number
-        address: string
-        label: string | null
-        amount: string
-        percentage: string
-        value: string
-      }>
-    }
-  }
 }
 
 export interface OhlcvResponse {

@@ -10,9 +10,9 @@ name: Release APK
 #   TIPCHECK_KEYSTORE_PASSWORD
 #   TIPCHECK_KEY_ALIAS
 #   TIPCHECK_KEY_PASSWORD
-#   EXPO_PUBLIC_API_BASE_URL    the deployed Worker URL, e.g. https://api.tipcheck.app
 #
-# The keystore and the API URL are build inputs here, never files in the repo.
+# The keystore is a build input here, never a file in the repo. The app calls the
+# keyless public GeckoTerminal API directly.
 
 on:
   workflow_dispatch:
@@ -20,10 +20,10 @@ on:
       version:
         description: Version name for the APK (must match app.json unless you edit it)
         required: false
-        default: ''
+        default: ""
   push:
     tags:
-      - 'v*'
+      - "v*"
 
 permissions:
   contents: write
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -75,15 +75,8 @@ jobs:
           TIPCHECK_KEYSTORE_PASSWORD: ${{ secrets.TIPCHECK_KEYSTORE_PASSWORD }}
           TIPCHECK_KEY_ALIAS: ${{ secrets.TIPCHECK_KEY_ALIAS }}
           TIPCHECK_KEY_PASSWORD: ${{ secrets.TIPCHECK_KEY_PASSWORD }}
-          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
         run: |
           set -euo pipefail
-          if [ -z "${EXPO_PUBLIC_API_BASE_URL:-}" ]; then
-            echo "::error::EXPO_PUBLIC_API_BASE_URL is not set, so the APK could not reach the Worker."
-            exit 1
-          fi
-          # EXPO_PUBLIC_* is inlined into the JS bundle at build time.
-          printf 'EXPO_PUBLIC_API_BASE_URL=%s\n' "$EXPO_PUBLIC_API_BASE_URL" > .env
           npx expo prebuild -p android --clean --no-install
           grep -q tipcheckWantsRelease android/app/build.gradle
           (cd android && ./gradlew assembleRelease)

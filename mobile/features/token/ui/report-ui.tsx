@@ -166,7 +166,12 @@ export function Attribution({ fetchedAt, disclaimer }: { fetchedAt?: string; dis
 
 export function Skeleton({ label }: { label: string }) {
   return (
-    <View accessibilityLabel={label} accessibilityLiveRegion="polite" accessibilityRole="progressbar" style={{ gap: space(1) }}>
+    <View
+      accessibilityLabel={label}
+      accessibilityLiveRegion="polite"
+      accessibilityRole="progressbar"
+      style={{ gap: space(1) }}
+    >
       <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>{label}</Text>
       {[120, 72, 96, 140].map((height, index) => (
         <View key={index} style={{ backgroundColor: colors.card, borderRadius: radius.card, height, opacity: 0.6 }} />
@@ -189,7 +194,7 @@ export function MissingNotice({ missing }: { missing: string[] }) {
   if (missing.length === 0) return null
   return (
     <Text accessibilityRole="alert" style={{ color: colors.unknown, fontFamily: fonts.body, fontSize: type.caption }}>
-      ⚠ Not available for this check: {missing.join(', ')}. Those numbers are left out rather than guessed.
+      ⚠ Cannot verify: {missing.join(', ')}. Those numbers are left out rather than guessed.
     </Text>
   )
 }

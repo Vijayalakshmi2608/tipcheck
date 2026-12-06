@@ -7,9 +7,8 @@
 # Needs a JDK 17, the Android SDK (platform-tools, platform android-36, build-tools 36),
 # and a keystore from ./scripts/generate-keystore.sh (or the TIPCHECK_* variables set).
 #
-# The API base URL is compiled into the JS bundle: EXPO_PUBLIC_API_BASE_URL must point at
-# the deployed Worker for this build to be able to fetch anything. It is read from
-# mobile/.env, so `cp .env.example .env` first and set it.
+# The app calls CoinGecko's keyless public GeckoTerminal API directly; no API URL or key
+# is compiled into the bundle.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -32,10 +31,6 @@ fi
 if [ ! -f "$TIPCHECK_KEYSTORE_PATH" ]; then
   echo "Keystore not found: $TIPCHECK_KEYSTORE_PATH" >&2
   exit 1
-fi
-
-if ! grep -q '^EXPO_PUBLIC_API_BASE_URL=https\?://' .env 2>/dev/null; then
-  echo "warning: mobile/.env has no EXPO_PUBLIC_API_BASE_URL, so this APK cannot reach the Worker." >&2
 fi
 
 VERSION="$(node -p "require('./app.json').expo.version")"
