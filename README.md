@@ -2,72 +2,93 @@
 
 **Check the tip before you trust it.** Paste or share a crypto tip and get a plain-language fact card with the evidence behind every number.
 
-TipCheck is a native Android app built with Expo React Native and TypeScript from the official Solana Mobile `expo-kit-minimal` template. It is Android-native, not a web wrapper, and has no database, accounts, analytics, or API key.
+TipCheck is a native Android app built with Expo React Native and TypeScript from the official Solana Mobile `expo-kit-minimal` template. It is Android-native, not a web wrapper, and has no database, accounts, analytics, or API key. This hackathon build was assembled from the December 1 project baseline and keeps the complete wallet, receipt, share-card, Tamil, log, and widget experience.
 
-## Layout
+## Setup
 
+```bash
+cd mobile
+npm install
+npm run android                  # native Android development build, not Expo Go
+npx tsc --noEmit
+npm run lint:check
+npm test
+npx expo prebuild -p android --clean --no-install
 ```
-mobile/   the Android app (Expo development build, not Expo Go)
-docs/     submission screenshot guidance
-```
+
+The development build needs an Android device or emulator. The app can check public token data without a wallet; a wallet is needed only for signing and sending the devnet Memo.
 
 ## How CoinGecko API is used
 
-The app calls CoinGecko's public [GeckoTerminal Onchain API](https://api.geckoterminal.com/api/v2) directly from the phone using the Solana network. The base URL and network are fixed in `mobile/features/token/api-client.ts`; no CoinGecko API key, proxy secret or other credential is bundled, stored in the repository, or sent by the app.
+The app calls CoinGecko's public [GeckoTerminal Onchain API](https://api.geckoterminal.com/api/v2) directly from the phone on the Solana network. The base URL and network are fixed in `mobile/features/token/api-client.ts`. No CoinGecko key, proxy, server URL, or credential is bundled, stored in the repository, or sent by the app.
 
-The client sends the versioned `Accept: application/json;version=20230203` header, caches successful responses in memory for 60 seconds, and retries HTTP 429 twice with short exponential backoff. If the public approximately 10-calls-per-minute limit is still reached, the user sees: **CoinGecko public data is rate-limited right now. Please wait about a minute before trying again.** Every displayed data card and share card keeps the attribution **Data by Coingecko API**.
+The client sends `Accept: application/json;version=20230203`, caches successful responses in memory for 60 seconds, and retries HTTP 429 twice with short backoff. When the public approximately 10-calls-per-minute limit is reached, the user sees a clear rate-limit state: **CoinGecko public data is rate-limited right now. Please wait about a minute before trying again.** Screens that show market data and the share card retain the exact attribution **Data by Coingecko API**.
 
 The app uses these public endpoints:
 
 - `/networks/solana/tokens/{mint}` for price, liquidity, volume, and token identity.
-- `/networks/solana/tokens/{mint}/info` for GeckoTerminal score, security fields, authorities, and aggregate top-10 holder concentration when CoinGecko supplies it.
-- `/networks/solana/tokens/{mint}/pools` for the largest-pool price change, liquidity, volume, and pool age.
+- `/networks/solana/tokens/{mint}/info` for GeckoTerminal score, security fields, authorities, and aggregate top-10 holder concentration when supplied.
+- `/networks/solana/tokens/{mint}/pools` for the largest-pool change, liquidity, volume, and pool age.
 - `/networks/solana/pools/{pool}/ohlcv/day` and `/ohlcv/hour` for seven-day history and claim windows, using the largest pool returned for the token.
 
-The public keyless API does **not** expose the top-holder address list endpoint. TipCheck never guesses those addresses or derives a concentration number from missing data. The holder-address check is shown as **Cannot verify**. Aggregate top-10 concentration remains available only when the public `/info` response actually includes `holders.distribution_percentage.top_10`; otherwise that concentration check is also shown as **Cannot verify**. No other rule is silently changed.
+The public keyless API does not expose the top-holder address list. TipCheck never guesses those addresses or derives a concentration number from missing data. The holder-address check is shown as **Cannot verify**. Aggregate top-10 concentration is used only when `/info` actually returns `holders.distribution_percentage.top_10`; if it is absent, that concentration check is also **Cannot verify**.
 
 ## How Solana Mobile is used
 
 - **Seeker Connect** (`@solana-mobile/seeker-connect-react-native`) is primary on certified Seeker devices.
 - **Mobile Wallet Adapter** through `@wallet-ui/react-native-kit` is the fallback on other Android phones.
 - The wallet flow uses devnet by default and works without a wallet until the user chooses to sign.
-- `Sign this check` signs one exact receipt string and sends that same text as a Solana devnet Memo. Verify checks the local signature and shows the devnet Explorer transaction link.
+- `Sign a message` proves the wallet answered. `Sign this check` signs one exact receipt string and sends that same text as a Solana devnet Memo.
+- Verify checks the local Ed25519 signature and shows the devnet Explorer transaction link. A signature does not judge a token and is never a reason to buy or sell.
 
-## Signed receipts
+## UI states and accessibility
 
-A receipt is a short ASCII memo containing the token address, claim, public CoinGecko measurement, verdict, and fetch time:
+Every network operation has a loading state, a retryable error state, and an honest unavailable state. Invalid mint input is explained before a request starts. HTTP 429 receives the dedicated rate-limit message. Missing public fields render **Cannot verify** and are omitted from calculations rather than guessed. Empty tip-log and empty-warning states are explicit.
 
-```
+Interactive controls have labels, hints, roles, selected/disabled state, and at least 48dp touch targets. Verdicts combine an icon, word, color, and accessible live-region summary. Evidence rows expose their rule, endpoint, value, and fetch time. Text scales with the system font size, wraps instead of clipping, and keeps contrast assertions in `constants/contrast.test.ts`.
+
+## Signed receipts, share card, Tamil, log, and widget
+
+A receipt contains the token address, claim, public CoinGecko measurement, verdict, and fetch time:
+
+```text
 TipCheck v1 | mint=<address> | sym=<symbol> | claim=+40.0%/24h | cg=+12.4% | verdict=mismatch | at=<CoinGecko fetch time>
 ```
 
-The wallet address is the Ed25519 public key. Verify reports whether the wallet signed this exact text and separately shows the devnet Memo transaction. A signature does not judge a token and is never a reason to buy or sell.
+The share card includes the verdict, both changes, warnings, fetch time, **Data by Coingecko API**, and **Not financial advice**. Tamil (`தமிழ்`) covers the home screen, verdicts, share card, log, and receipt while the required attribution remains exact. The device-only tip log stores the verdict, changes, warnings, timestamp, and signed receipt. The Android widget shows the newest saved check with its notices and attribution.
 
-## Tip log, share card, Tamil, and widget
+## Fake Wallet end-to-end test
 
-Every completed check is saved to a device-only tip log with the verdict, claimed and measured changes, warnings, timestamp, and receipt once signed. The share card includes the verdict, changes, warnings, fetch time, **Data by Coingecko API**, and **Not financial advice**. Tamil (`தமிழ்`) covers the home screen, verdicts, share card, log, and receipt while the required attribution remains exact. The Android widget shows the latest saved check and both required notices.
-
-## Local development and tests
+The Vitest suite mocks the Mobile Wallet Adapter transport. The real-device script exercises the native app and a real test wallet:
 
 ```bash
 cd mobile
-npm install
-npm run android                  # native Android development build
-npx tsc --noEmit
-npm run lint:check
-npm test
-npx expo prebuild -p android
+npm run android
+# In another shell, download and install fakewallet:
+gh release download v2.1.1 -R solana-mobile/mobile-wallet-adapter -p fakewallet-v1-debug.apk
+adb install -r fakewallet-v1-debug.apk
+npm run e2e
 ```
 
-The release script needs JDK 17, the Android SDK, and the private signing configuration generated by `npm run release:keystore`. It intentionally fails if the keystore variables are absent rather than shipping a debug-signed APK.
+Use one Android device, disable other wallets so Android does not show a chooser, and set `ANDROID_SERIAL` when more than one device is connected. The script covers connect, message signing, disconnect, declined authorization, and wallet-side internal failure. It asserts that the app remains unbound, shows an error, and leaks no unhandled rejection.
 
-## Release build
+## Release APK
 
-`.github/workflows/release-apk.yml` builds and signs the APK on a GitHub-hosted Android runner and attaches it to a `v*` tag release. It requires only the four private signing secrets: `TIPCHECK_KEYSTORE_BASE64`, `TIPCHECK_KEYSTORE_PASSWORD`, `TIPCHECK_KEY_ALIAS`, and `TIPCHECK_KEY_PASSWORD`. There is no CoinGecko. The app's public API endpoint is compiled into the client and needs no build-time environment variable.
+The `Release APK` workflow runs typecheck and tests, then uses a stable signing identity if all four optional secrets are present. With no repository secrets, it generates a throwaway RSA-4096 JKS on the GitHub runner, uses random masked passwords for that job only, signs `assembleRelease`, uploads the APK and SHA-256 file, and deletes the runner workspace afterward. The keystore is never uploaded or committed.
+
+A throwaway-signed APK is suitable for hackathon judging and download testing, but Android treats each generated key as a different app identity. Users must uninstall the previous throwaway build before installing a newer throwaway-signed APK. A stable update path requires configuring the four optional signing secrets:
+
+- `TIPCHECK_KEYSTORE_BASE64`
+- `TIPCHECK_KEYSTORE_PASSWORD`
+- `TIPCHECK_KEY_ALIAS`
+- `TIPCHECK_KEY_PASSWORD`
+
+There is no CoinGecko secret and no API URL build input.
 
 ## Limits
 
 - Android only: Mobile Wallet Adapter and Seeker Connect have no iOS transport.
 - Wallet signing and Memo anchoring use devnet.
-- The public GeckoTerminal service is beta and rate-limited; cache and retry behavior are client-side safeguards, not a quota increase.
-- Holder addresses cannot be verified without the paid/credentialed top-holder endpoint; TipCheck says **Cannot verify** instead of guessing.
+- The public GeckoTerminal service is beta and rate-limited; client caching and retry do not increase its quota.
+- Top-holder addresses cannot be verified through the keyless public API; TipCheck says **Cannot verify** instead of guessing.
+- A throwaway release key means a newer APK must be installed after uninstalling the older throwaway build.

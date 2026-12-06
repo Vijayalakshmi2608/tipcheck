@@ -4,15 +4,18 @@ name: Release APK
 # Android SDK that a stock VM does not. Run it by hand (Actions → Release APK → Run
 # workflow) or by pushing a `v*` tag.
 #
-# Required repository secrets:
-#   TIPCHECK_KEYSTORE_BASE64    base64 of the .jks from `npm run release:keystore`
-#                               (base64 -w0 ~/.tipcheck/tipcheck-release.jks)
+# Signing secrets are optional. If TIPCHECK_KEYSTORE_BASE64 is absent, this workflow
+# creates a seven-day throwaway RSA-4096 keystore on the runner with random passwords.
+# The keystore is never uploaded or committed, and the passwords are masked.
+#
+# Optional repository secrets for a stable signing identity:
+#   TIPCHECK_KEYSTORE_BASE64
 #   TIPCHECK_KEYSTORE_PASSWORD
 #   TIPCHECK_KEY_ALIAS
 #   TIPCHECK_KEY_PASSWORD
 #
-# The keystore is a build input here, never a file in the repo. The app calls the
-# keyless public GeckoTerminal API directly.
+# The app calls the keyless public GeckoTerminal API directly. No API key or API URL
+# is a build input.
 
 on:
   workflow_dispatch:
@@ -58,23 +61,56 @@ jobs:
           npx tsc --noEmit
           npx vitest run
 
-      - name: Write the release keystore
+      - name: Prepare release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.TIPCHECK_KEYSTORE_BASE64 }}
+          STABLE_KEYSTORE_PASSWORD: ${{ secrets.TIPCHECK_KEYSTORE_PASSWORD }}
+          STABLE_KEY_ALIAS: ${{ secrets.TIPCHECK_KEY_ALIAS }}
+          STABLE_KEY_PASSWORD: ${{ secrets.TIPCHECK_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::TIPCHECK_KEYSTORE_BASE64 is not set; see the header of this workflow."
-            exit 1
+          KEYSTORE_PATH="$RUNNER_TEMP/tipcheck-release.jks"
+
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            for name in STABLE_KEYSTORE_PASSWORD STABLE_KEY_ALIAS STABLE_KEY_PASSWORD; do
+              if [ -z "${!name}" ]; then
+                echo "::error::$name must be set when TIPCHECK_KEYSTORE_BASE64 is set."
+                exit 1
+              fi
+            done
+            echo "::add-mask::$STABLE_KEYSTORE_PASSWORD"
+            echo "::add-mask::$STABLE_KEY_ALIAS"
+            echo "::add-mask::$STABLE_KEY_PASSWORD"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            STORE_PASSWORD="$STABLE_KEYSTORE_PASSWORD"
+            KEY_ALIAS="$STABLE_KEY_ALIAS"
+            KEY_PASSWORD="$STABLE_KEY_PASSWORD"
+          else
+            STORE_PASSWORD="$(openssl rand -hex 32)"
+            KEY_PASSWORD="$(openssl rand -hex 32)"
+            KEY_ALIAS="tipcheck-$(openssl rand -hex 8)"
+            echo "::add-mask::$STORE_PASSWORD"
+            echo "::add-mask::$KEY_PASSWORD"
+            echo "::add-mask::$KEY_ALIAS"
+            keytool -genkeypair \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 4096 \
+              -validity 7 \
+              -storetype JKS \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass "$STORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" \
+              -dname "CN=TipCheck Throwaway, OU=Release, O=TipCheck, L=Unknown, ST=Unknown, C=US" \
+              -noprompt
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tipcheck-release.jks"
-          echo "TIPCHECK_KEYSTORE_PATH=$RUNNER_TEMP/tipcheck-release.jks" >> "$GITHUB_ENV"
+
+          printf 'TIPCHECK_KEYSTORE_PATH=%s\n' "$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          printf 'TIPCHECK_KEYSTORE_PASSWORD=%s\n' "$STORE_PASSWORD" >> "$GITHUB_ENV"
+          printf 'TIPCHECK_KEY_ALIAS=%s\n' "$KEY_ALIAS" >> "$GITHUB_ENV"
+          printf 'TIPCHECK_KEY_PASSWORD=%s\n' "$KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
-        env:
-          TIPCHECK_KEYSTORE_PASSWORD: ${{ secrets.TIPCHECK_KEYSTORE_PASSWORD }}
-          TIPCHECK_KEY_ALIAS: ${{ secrets.TIPCHECK_KEY_ALIAS }}
-          TIPCHECK_KEY_PASSWORD: ${{ secrets.TIPCHECK_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           npx expo prebuild -p android --clean --no-install
@@ -83,16 +119,19 @@ jobs:
           mkdir -p artifacts
           cp android/app/build/outputs/apk/release/app-release.apk \
              "artifacts/tipcheck-${GITHUB_REF_NAME#v}.apk"
+          sha256sum "artifacts/tipcheck-${GITHUB_REF_NAME#v}.apk" | tee "artifacts/tipcheck-${GITHUB_REF_NAME#v}.sha256"
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
           name: tipcheck-apk
-          path: mobile/artifacts/*.apk
+          path: mobile/artifacts/*
           if-no-files-found: error
 
-      - name: Attach to the tag's release
+      - name: Attach APK and checksum to the tag release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: mobile/artifacts/*.apk
+          files: |
+            mobile/artifacts/*.apk
+            mobile/artifacts/*.sha256

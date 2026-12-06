@@ -1,21 +1,16 @@
 # TipCheck mobile app
 
-This is a native Expo React Native Android development build based on Solana Mobile's `expo-kit-minimal` template. It calls CoinGecko's public GeckoTerminal API directly from the phone; no API key, proxy URL, or runtime environment variable is required.
+TipCheck is a native Expo React Native Android development build based on Solana Mobile's `expo-kit-minimal` template. It calls CoinGecko's keyless public GeckoTerminal API directly from the phone; no API key, proxy URL, or runtime environment variable is required.
 
 ```bash
 npm install
 npm run android
-```
-
-The client uses the fixed public base URL `https://api.geckoterminal.com/api/v2`, network `solana`, a 60-second in-memory cache, and bounded HTTP 429 retry/backoff. See the root README's [How CoinGecko API is used](../README.md#how-coingecko-api-is-used) section for endpoint and availability details.
-
-Validation:
-
-```bash
 npx tsc --noEmit
 npm run lint:check
 npm test
-npx expo prebuild -p android
+npx expo prebuild -p android --clean --no-install
 ```
 
-For a signed release, run `npm run release:keystore` once and then `npm run release:apk`. The release workflow supplies only signing secrets. No CoinGecko secret belongs in the app or repository.
+The app uses Solana public endpoints, a 60-second in-memory cache, bounded HTTP 429 retry/backoff, honest Cannot verify states, Seeker Connect/MWA, devnet Memo receipts, Tamil, the local tip log, share card, and widget. See the root README's [How CoinGecko API is used](../README.md#how-coingecko-api-is-used) and [Fake Wallet end-to-end test](../README.md#fake-wallet-end-to-end-test) sections.
+
+The release workflow needs no repository secrets. It generates a masked throwaway RSA-4096 signing key on the runner unless optional stable signing secrets are configured. A throwaway APK is not update-compatible with a later throwaway APK; uninstall the old build before installing the new one.
