@@ -34,6 +34,7 @@ export interface RequestOptions {
   fetcher?: typeof fetch
   now?: () => number
   sleep?: (milliseconds: number) => Promise<void>
+  signal?: AbortSignal
 }
 
 interface CacheEntry {
@@ -42,6 +43,7 @@ interface CacheEntry {
 }
 
 const cache = new Map<string, CacheEntry>()
+const inFlight = new Map<string, Promise<ApiResponse<unknown>>>()
 
 const RATE_LIMIT_MESSAGE =
   'CoinGecko public data is rate-limited right now. Please wait about a minute before trying again.'
@@ -58,6 +60,7 @@ export async function getJson<T>(path: string, options: RequestOptions = {}): Pr
   const fetcher = options.fetcher ?? fetch
   const sleep = options.sleep ?? defaultSleep
   const url = `${baseUrl.replace(/\/+$/, '')}${path}`
+  if (options.signal?.aborted) throw new DOMException('The request was cancelled.', 'AbortError')
   const cached = cache.get(url)
 
   if (cached && cached.expiresAt > now()) {
@@ -65,6 +68,38 @@ export async function getJson<T>(path: string, options: RequestOptions = {}): Pr
   }
   if (cached) cache.delete(url)
 
+  const existing = inFlight.get(url)
+  if (existing) return await abortable(existing as Promise<ApiResponse<T>>, options.signal)
+
+  const request = fetchAndCache<T>(url, path, fetcher, now, sleep)
+  inFlight.set(url, request as Promise<ApiResponse<unknown>>)
+  try {
+    return await abortable(request, options.signal)
+  } finally {
+    if (inFlight.get(url) === request) inFlight.delete(url)
+  }
+}
+
+async function abortable<T>(request: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return request
+  if (signal.aborted) throw new DOMException('The request was cancelled.', 'AbortError')
+  return await Promise.race([
+    request,
+    new Promise<T>((_, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('The request was cancelled.', 'AbortError')), {
+        once: true,
+      })
+    }),
+  ])
+}
+
+async function fetchAndCache<T>(
+  url: string,
+  path: string,
+  fetcher: typeof fetch,
+  now: () => number,
+  sleep: (milliseconds: number) => Promise<void>,
+): Promise<ApiResponse<T>> {
   let response: Response | undefined
   for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
     const controller = new AbortController()
@@ -118,4 +153,9 @@ export const tokenPaths = {
 
 export const poolPaths = {
   ohlcv: (pool: string, timeframe: 'hour' | 'day') => `/networks/solana/pools/${pool}/ohlcv/${timeframe}?limit=1000`,
+}
+
+/** Keyless public CoinGecko simple-price bridge for the rupee selector. */
+export const simplePricePaths = {
+  tetherCurrency: '/simple/price?ids=tether&vs_currencies=usd,inr',
 }

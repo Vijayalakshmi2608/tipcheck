@@ -107,3 +107,10 @@ export interface OhlcvResponse {
     quote?: { name?: string; symbol?: string; address?: string }
   }
 }
+
+export interface SimplePriceResponse {
+  tether?: {
+    usd?: number
+    inr?: number
+  }
+}

@@ -8,6 +8,7 @@ import {
   type ClaimWindow,
 } from '@/features/claim/claim'
 import type { OhlcvResponse, TokenDataResponse, TokenInfoResponse, TokenPoolsResponse } from './types'
+import { calculateHypeReplay, type HypeReplay } from './hype-replay'
 
 /**
  * The thresholds that turn a number into a warning. They are named constants
@@ -63,6 +64,8 @@ export interface ReportSources {
   ohlcv?: ReportSource
   /** The hourly history, when the claim needs it and the daily one cannot answer. */
   claimOhlcv?: ReportSource
+  hypeOhlcv?: ReportSource
+  simplePrice?: ReportSource
 }
 
 export interface TokenReport {
@@ -101,6 +104,9 @@ export interface TokenReport {
   missing: string[]
   verdict: Verdict
   fetchedAt: string
+  hypeReplay?: HypeReplay
+  /** USD value of one INR from the keyless public simple-price bridge. */
+  usdPerInr?: number
 }
 
 export interface BuildReportInput {
@@ -112,6 +118,8 @@ export interface BuildReportInput {
   ohlcv?: OhlcvResponse
   /** Hourly candles for the claimed window; daily ones answer longer claims. */
   claimOhlcv?: OhlcvResponse
+  hypeOhlcv?: OhlcvResponse
+  usdPerInr?: number
   claim?: Claim
   sources: ReportSources
 }
@@ -179,6 +187,12 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     input.claim && claimWindow
       ? changeOverHours(input.claimOhlcv?.data.attributes.ohlcv_list, claimWindow.hours, input.now)
       : undefined
+  const hypeWindowHours = input.claim ? CLAIM_WINDOWS[input.claim.window].hours : 24
+  const hypeReplay = calculateHypeReplay(
+    (input.hypeOhlcv ?? input.claimOhlcv ?? input.ohlcv)?.data.attributes.ohlcv_list,
+    hypeWindowHours,
+    input.now,
+  )
 
   const security = {
     freezeAuthority: infoAttributes?.freeze_authority,
@@ -278,6 +292,16 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     poolOhlcvEndpoint('day'),
   )
   add(
+    'hype_replay',
+    'Hype Replay',
+    hypeReplay === undefined
+      ? undefined
+      : `Peak ${formatUsd(hypeReplay.peakPrice)} · ${formatAge(hypeReplay.hoursSincePeak)} ago · current ${formatUsd(hypeReplay.currentPrice)} · drop ${formatPct(-hypeReplay.dropPct)}`,
+    `Highest OHLCV candle high since the tip window began (${hypeWindowHours} hours), compared with the newest close. This replays public history; it is not a prediction.`,
+    input.sources.hypeOhlcv ?? input.sources.claimOhlcv ?? input.sources.ohlcv,
+    poolOhlcvEndpoint(hypeWindowHours <= 24 ? 'hour' : 'day'),
+  )
+  add(
     'liquidity',
     'Liquidity',
     liquidityUsd === undefined ? undefined : formatUsd(liquidityUsd),
@@ -350,6 +374,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   if (!input.ohlcv || change7dPct === undefined) missing.push('price history')
   if (!input.info) missing.push('token info')
   if (input.claim && claimActualPct === undefined) missing.push('price history for the claimed window')
+  if (hypeReplay === undefined) missing.push('Hype Replay history')
 
   return {
     change24hPct: poolChange24hPct,
@@ -380,6 +405,8 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     security,
     symbol: attributes?.symbol ?? infoAttributes?.symbol ?? '???',
     top10Pct,
+    hypeReplay,
+    usdPerInr: input.usdPerInr,
     verdict: input.claim ? buildClaimVerdict(input.claim, claimActualPct) : NO_CLAIM_VERDICT,
     volume24hUsd,
   }

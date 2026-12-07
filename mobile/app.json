@@ -2,7 +2,7 @@
   "expo": {
     "name": "TipCheck",
     "slug": "tipcheck",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "tipcheck",
@@ -20,7 +20,7 @@
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false,
       "package": "com.tipcheck.app",
-      "versionCode": 2
+      "versionCode": 3
     },
     "web": {
       "output": "static",

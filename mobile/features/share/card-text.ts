@@ -1,6 +1,8 @@
 import { CLAIM_WINDOWS, type Claim } from '@/features/claim/claim'
 import { stringsFor, verdictKey, type Language } from '@/features/i18n/strings'
-import { formatPct, formatTimestamp } from '@/features/token/format'
+import { formatAge, formatPct, formatTimestamp, formatUsd } from '@/features/token/format'
+import type { HypeReplay } from '@/features/token/hype-replay'
+import { calculateExitEstimate } from '@/features/token/price-impact'
 import type { VerdictStatus } from '@/features/token/report'
 
 export interface CardTextInput {
@@ -12,6 +14,9 @@ export interface CardTextInput {
   flags: string[]
   fetchedAt: string
   language: Language
+  hypeReplay?: HypeReplay
+  liquidityUsd?: number
+  usdPerInr?: number
 }
 
 /**
@@ -32,6 +37,21 @@ export function buildCardText(input: CardTextInput): string {
   }
 
   lines.push('')
+  if (input.hypeReplay) {
+    lines.push(`${strings.hypeReplay}:`)
+    lines.push(`${strings.peakPrice}: ${formatUsd(input.hypeReplay.peakPrice)}`)
+    lines.push(`${strings.timeSincePeak}: ${formatAge(input.hypeReplay.hoursSincePeak)} ago`)
+    lines.push(`${strings.currentPrice}: ${formatUsd(input.hypeReplay.currentPrice)}`)
+    lines.push(`${strings.dropFromPeak}: ${formatPct(-input.hypeReplay.dropPct)}`)
+  } else {
+    lines.push(`${strings.hypeReplay}: ${strings.cannotVerify}`)
+  }
+
+  const exit = calculateExitEstimate(1_000, input.usdPerInr, input.liquidityUsd)
+  lines.push(
+    `${strings.rupeeExitTest}: ₹1,000 → ${exit.amountUsd === undefined ? strings.cannotVerify : formatUsd(exit.amountUsd)}; ${strings.estimatedImpact}: ${exit.impactPct === undefined ? strings.cannotVerify : `~${exit.impactPct.toFixed(2)}%`}. ${strings.estimateNotGuarantee}.`,
+  )
+
   if (input.flags.length > 0) {
     lines.push(`${strings.warnings}:`)
     for (const flag of input.flags) lines.push(`• ${flag}`)

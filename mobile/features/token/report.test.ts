@@ -207,6 +207,7 @@ describe('buildTokenReport', () => {
       'top holder addresses (Cannot verify on the public API)',
       'holder concentration',
       'price history',
+      'Hype Replay history',
     ])
     expect(report.evidence.find((row) => row.id === 'top10')).toBeUndefined()
   })

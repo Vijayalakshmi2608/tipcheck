@@ -47,6 +47,18 @@ export interface Strings {
   savedChecks: string
   openCheck: string
   language: string
+  hypeReplay: string
+  peakPrice: string
+  timeSincePeak: string
+  currentPrice: string
+  dropFromPeak: string
+  rupeeExitTest: string
+  rupeeAmount: string
+  usdEquivalent: string
+  estimatedImpact: string
+  estimateNotGuarantee: string
+  enterUsd: string
+  cannotVerify: string
 }
 
 export const STRINGS: Record<Language, Strings> = {
@@ -59,6 +71,18 @@ export const STRINGS: Record<Language, Strings> = {
     evidence: 'Evidence',
     fetched: 'Fetched',
     language: 'Language',
+    hypeReplay: 'Hype Replay',
+    peakPrice: 'Peak price',
+    timeSincePeak: 'Time since peak',
+    currentPrice: 'Current price',
+    dropFromPeak: 'Drop from peak',
+    rupeeExitTest: 'Rupee Exit Test',
+    rupeeAmount: 'Amount to estimate',
+    usdEquivalent: 'USD equivalent',
+    estimatedImpact: 'Estimated price impact',
+    estimateNotGuarantee: 'Estimate, not a guarantee',
+    enterUsd: 'Enter USD amount if INR conversion is unavailable',
+    cannotVerify: 'Cannot verify',
     logEmpty: 'No checks saved yet. A check is saved here on this phone when it finishes.',
     notFinancialAdvice: 'Not financial advice',
     numbers: 'Numbers',
@@ -91,6 +115,18 @@ export const STRINGS: Record<Language, Strings> = {
     evidence: 'ஆதாரம்',
     fetched: 'பெறப்பட்டது',
     language: 'மொழி',
+    hypeReplay: 'ஹைப் மீள்பார்வை',
+    peakPrice: 'உச்ச விலை',
+    timeSincePeak: 'உச்சத்திலிருந்து நேரம்',
+    currentPrice: 'தற்போதைய விலை',
+    dropFromPeak: 'உச்சத்திலிருந்து வீழ்ச்சி',
+    rupeeExitTest: 'ரூபாய் வெளியேற்ற சோதனை',
+    rupeeAmount: 'மதிப்பிட வேண்டிய தொகை',
+    usdEquivalent: 'USD சம மதிப்பு',
+    estimatedImpact: 'மதிப்பிடப்பட்ட விலை தாக்கம்',
+    estimateNotGuarantee: 'மதிப்பீடு மட்டுமே; உத்தரவாதம் அல்ல',
+    enterUsd: 'INR மாற்றம் கிடைக்காவிட்டால் USD தொகையை உள்ளிடவும்',
+    cannotVerify: 'சரிபார்க்க முடியவில்லை',
     logEmpty: 'இதுவரை எந்தச் சரிபார்ப்பும் சேமிக்கப்படவில்லை. சரிபார்ப்பு முடிந்ததும் அது இந்த மொபைலில் சேமிக்கப்படும்.',
     notFinancialAdvice: 'இது நிதி ஆலோசனை அல்ல',
     numbers: 'எண்கள்',

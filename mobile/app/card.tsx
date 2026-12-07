@@ -72,9 +72,12 @@ export default function CardScreen() {
         claim,
         fetchedAt: report.fetchedAt,
         flags: flagLabels,
+        hypeReplay: report.hypeReplay,
         language,
+        liquidityUsd: report.pool?.reserveUsd,
         name: report.name,
         symbol: report.symbol,
+        usdPerInr: report.usdPerInr,
         verdict: report.verdict.status,
       }),
     })
@@ -97,9 +100,7 @@ export default function CardScreen() {
         <Text style={{ color: colors.primary, fontFamily: fonts.heading, fontSize: type.caption, letterSpacing: 1 }}>
           TIPCHECK
         </Text>
-        <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.display }}>
-          {report.symbol}
-        </Text>
+        <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.display }}>{report.symbol}</Text>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>{report.name}</Text>
 
         <Text style={{ color: VERDICT_COLOR[report.verdict.status], fontFamily: fonts.heading, fontSize: type.title }}>
@@ -112,8 +113,8 @@ export default function CardScreen() {
               {t('tipClaims')}: {formatPct(claim.claimedPct)} / {windowLabel}
             </Text>
             <Text style={{ color: colors.text, fontFamily: fonts.mono, fontSize: type.body }}>
-              {t('coinGeckoShows')}:{' '}
-              {report.claimActualPct === undefined ? '—' : formatPct(report.claimActualPct)} / {windowLabel}
+              {t('coinGeckoShows')}: {report.claimActualPct === undefined ? '—' : formatPct(report.claimActualPct)} /{' '}
+              {windowLabel}
             </Text>
           </View>
         ) : null}
@@ -131,6 +132,15 @@ export default function CardScreen() {
               </Text>
             ))
           )}
+        </View>
+
+        <View style={{ gap: space(0.5) }}>
+          <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.body }}>{t('hypeReplay')}</Text>
+          <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.caption }}>
+            {report.hypeReplay
+              ? `${t('peakPrice')}: ${report.hypeReplay.peakPrice} · ${t('timeSincePeak')}: ${Math.round(report.hypeReplay.hoursSincePeak)}h · ${t('currentPrice')}: ${report.hypeReplay.currentPrice} · ${t('dropFromPeak')}: −${report.hypeReplay.dropPct.toFixed(1)}%`
+              : t('cannotVerify')}
+          </Text>
         </View>
 
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>

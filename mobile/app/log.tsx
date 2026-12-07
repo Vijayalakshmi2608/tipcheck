@@ -1,11 +1,12 @@
 import { router } from 'expo-router'
-import { Alert, Text, View } from 'react-native'
+import { Alert, FlatList, Text, View } from 'react-native'
 import { AppButton, Card } from '@/components/app-button'
 import { Screen } from '@/components/screen'
 import { CLAIM_WINDOWS } from '@/features/claim/claim'
 import { useLanguage } from '@/features/i18n/language-provider'
 import { verdictKey } from '@/features/i18n/strings'
 import { useTipLog } from '@/features/log/tip-log-provider'
+import type { TipLogEntry } from '@/features/log/log'
 import { formatPct, formatTimestamp } from '@/features/token/format'
 import { Attribution, Skeleton } from '@/features/token/ui/report-ui'
 import { colors, fonts, space, type } from '@/constants/theme'
@@ -37,97 +38,107 @@ export default function LogScreen() {
     ])
   }
 
-  return (
-    <Screen>
-      <View style={{ gap: space(1) }}>
-        <Text accessibilityRole="header" style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.display }}>
-          {t('tipLog')}
+  const renderEntry = ({ item: entry }: { item: TipLogEntry }) => (
+    <Card testID={`log-${entry.id}`}>
+      <View
+        accessible
+        accessibilityLabel={[
+          entry.symbol,
+          t(verdictKey(entry.verdict)),
+          entry.claim
+            ? `tip claimed ${formatPct(entry.claim.claimedPct)} over ${CLAIM_WINDOWS[entry.claim.window].short}, CoinGecko measured ${entry.actualPct === undefined ? 'nothing' : formatPct(entry.actualPct)}`
+            : undefined,
+          entry.flags.length > 0 ? entry.flags.join(', ') : 'no warnings',
+          entry.receipt ? 'signed' : undefined,
+        ]
+          .filter(Boolean)
+          .join('. ')}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: space(1) }}
+      >
+        <Text style={{ color: colors.text, flex: 1, fontFamily: fonts.heading, fontSize: type.title }}>
+          {entry.symbol}
         </Text>
-        <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>
-          {entries.length} {t('savedChecks')} · {flagged} {t('alerts')}
+        <Text style={{ color: VERDICT_COLOR[entry.verdict], fontFamily: fonts.heading, fontSize: type.body }}>
+          {VERDICT_ICON[entry.verdict]} {t(verdictKey(entry.verdict))}
         </Text>
       </View>
 
-      {!ready ? <Skeleton label="Opening the log on this phone…" /> : null}
-
-      {ready && entries.length === 0 ? (
-        <Card>
-          <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>{t('logEmpty')}</Text>
-        </Card>
+      {entry.claim ? (
+        <Text style={{ color: colors.text, fontFamily: fonts.mono, fontSize: type.caption }}>
+          {formatPct(entry.claim.claimedPct)} / {CLAIM_WINDOWS[entry.claim.window].short} →{' '}
+          {entry.actualPct === undefined ? '—' : formatPct(entry.actualPct)}
+        </Text>
       ) : null}
 
-      {entries.map((entry) => (
-        <Card key={entry.id} testID={`log-${entry.id}`}>
-          {/* The summary labels the heading, not the whole card: the Open and
-              Remove buttons inside must stay reachable to a screen reader. */}
-          <View
-            accessible
-            accessibilityLabel={[
-              entry.symbol,
-              t(verdictKey(entry.verdict)),
-              entry.claim
-                ? `tip claimed ${formatPct(entry.claim.claimedPct)} over ${CLAIM_WINDOWS[entry.claim.window].short}, CoinGecko measured ${entry.actualPct === undefined ? 'nothing' : formatPct(entry.actualPct)}`
-                : undefined,
-              entry.flags.length > 0 ? entry.flags.join(', ') : 'no warnings',
-              entry.receipt ? 'signed' : undefined,
-            ]
-              .filter(Boolean)
-              .join('. ')}
-            style={{ alignItems: 'center', flexDirection: 'row', gap: space(1) }}
-          >
-            <Text style={{ color: colors.text, flex: 1, fontFamily: fonts.heading, fontSize: type.title }}>
-              {entry.symbol}
-            </Text>
-            <Text
-              style={{ color: VERDICT_COLOR[entry.verdict], fontFamily: fonts.heading, fontSize: type.body }}
-            >
-              {VERDICT_ICON[entry.verdict]} {t(verdictKey(entry.verdict))}
-            </Text>
-          </View>
+      {entry.flags.length > 0 ? (
+        <Text style={{ color: colors.unknown, fontFamily: fonts.body, fontSize: type.caption }}>
+          ⚠ {entry.flags.join(' · ')}
+        </Text>
+      ) : null}
 
-          {entry.claim ? (
-            <Text style={{ color: colors.text, fontFamily: fonts.mono, fontSize: type.caption }}>
-              {formatPct(entry.claim.claimedPct)} / {CLAIM_WINDOWS[entry.claim.window].short} →{' '}
-              {entry.actualPct === undefined ? '—' : formatPct(entry.actualPct)}
-            </Text>
-          ) : null}
+      <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+        {formatTimestamp(entry.createdAt)}
+        {entry.walletSource === 'seeker' ? ' · ◆ Seeker' : ''}
+        {entry.receipt ? ' · ✓ signed' : ''}
+      </Text>
 
-          {entry.flags.length > 0 ? (
-            <Text style={{ color: colors.unknown, fontFamily: fonts.body, fontSize: type.caption }}>
-              ⚠ {entry.flags.join(' · ')}
-            </Text>
-          ) : null}
+      <View style={{ flexDirection: 'row', gap: space(1) }}>
+        {entry.receipt ? (
+          <AppButton
+            onPress={() => router.push({ params: { id: entry.id }, pathname: '/verify' })}
+            style={{ flex: 1 }}
+            title={t('openCheck')}
+            variant="secondary"
+          />
+        ) : null}
+        <AppButton
+          onPress={() => confirmRemove(entry.id)}
+          style={{ flex: 1 }}
+          title={t('remove')}
+          variant="secondary"
+        />
+      </View>
+    </Card>
+  )
 
-          <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-            {formatTimestamp(entry.createdAt)}
-            {entry.walletSource === 'seeker' ? ' · ◆ Seeker' : ''}
-            {entry.receipt ? ' · ✓ signed' : ''}
-          </Text>
-
-          <View style={{ flexDirection: 'row', gap: space(1) }}>
-            {entry.receipt ? (
-              <AppButton
-                onPress={() => router.push({ params: { id: entry.id }, pathname: '/verify' })}
-                style={{ flex: 1 }}
-                title={t('openCheck')}
-                variant="secondary"
-              />
+  return (
+    <Screen scroll={false}>
+      <FlatList
+        contentContainerStyle={{ gap: space(2), paddingBottom: space(5) }}
+        data={ready ? entries : []}
+        keyExtractor={(entry) => entry.id}
+        ListEmptyComponent={
+          ready ? (
+            <Card>
+              <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>{t('logEmpty')}</Text>
+            </Card>
+          ) : (
+            <Skeleton label="Opening the log on this phone…" />
+          )
+        }
+        ListFooterComponent={
+          <View style={{ gap: space(2) }}>
+            {entries.length > 0 ? (
+              <AppButton onPress={confirmClear} testID="clear-log" title={t('clearLog')} variant="secondary" />
             ) : null}
-            <AppButton
-              onPress={() => confirmRemove(entry.id)}
-              style={{ flex: 1 }}
-              title={t('remove')}
-              variant="secondary"
-            />
+            <Attribution disclaimer={t('notFinancialAdvice')} />
           </View>
-        </Card>
-      ))}
-
-      {entries.length > 0 ? (
-        <AppButton onPress={confirmClear} testID="clear-log" title={t('clearLog')} variant="secondary" />
-      ) : null}
-
-      <Attribution disclaimer={t('notFinancialAdvice')} />
+        }
+        ListHeaderComponent={
+          <View style={{ gap: space(1) }}>
+            <Text
+              accessibilityRole="header"
+              style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.display }}
+            >
+              {t('tipLog')}
+            </Text>
+            <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>
+              {entries.length} {t('savedChecks')} · {flagged} {t('alerts')}
+            </Text>
+          </View>
+        }
+        renderItem={renderEntry}
+      />
     </Screen>
   )
 }

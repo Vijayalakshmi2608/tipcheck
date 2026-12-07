@@ -30,6 +30,9 @@ The app uses these public endpoints:
 - `/networks/solana/tokens/{mint}/info` for GeckoTerminal score, security fields, authorities, and aggregate top-10 holder concentration when supplied.
 - `/networks/solana/tokens/{mint}/pools` for the largest-pool change, liquidity, volume, and pool age.
 - `/networks/solana/pools/{pool}/ohlcv/day` and `/ohlcv/hour` for seven-day history and claim windows, using the largest pool returned for the token.
+- The hourly OHLCV series from the largest pool also powers **Hype Replay**. The default window is the last 24 hours (or the claimed window when one is supplied); TipCheck shows a compact chart, peak price, time since peak, current price, and drop from peak. If the series is absent or does not cover the window, it says **Cannot verify**.
+- The public CoinGecko simple-price endpoint `https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=usd,inr` supplies a Tether USD/INR bridge for the **Rupee Exit Test**. If that response is unavailable, the screen asks the user for a USD amount instead.
+- Rupee Exit uses the documented balanced constant-product approximation `impact = amountUsd / (liquidityUsd / 2 + amountUsd) * 100`. It is labelled **Estimate, not a guarantee** because fees, routing, slippage, and pool imbalance are not modelled. It uses main-pool liquidity and says **Cannot verify** when liquidity is missing or below $50,000; the existing low-liquidity warning remains visible.
 
 The public keyless API does not expose the top-holder address list. TipCheck never guesses those addresses or derives a concentration number from missing data. The holder-address check is shown as **Cannot verify**. Aggregate top-10 concentration is used only when `/info` actually returns `holders.distribution_percentage.top_10`; if it is absent, that concentration check is also **Cannot verify**.
 
@@ -92,3 +95,4 @@ There is no CoinGecko secret and no API URL build input.
 - The public GeckoTerminal service is beta and rate-limited; client caching and retry do not increase its quota.
 - Top-holder addresses cannot be verified through the keyless public API; TipCheck says **Cannot verify** instead of guessing.
 - A throwaway release key means a newer APK must be installed after uninstalling the older throwaway build.
+- Hype Replay and Rupee Exit are observational estimates only; they never use trading recommendations and do not say safe, scam, buy, or sell.

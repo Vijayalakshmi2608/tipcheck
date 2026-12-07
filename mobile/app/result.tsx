@@ -11,6 +11,7 @@ import { useTipLog } from '@/features/log/tip-log-provider'
 import { buildReceiptMemo } from '@/features/receipt/receipt'
 import { isMint } from '@/features/token/mint'
 import { useTokenReport } from '@/features/token/use-token-report'
+import { HypeReplayCard, RupeeExitCard } from '@/features/token/ui/market-insights'
 import { useWallet } from '@/features/wallet/wallet-provider'
 import {
   Attribution,
@@ -35,7 +36,7 @@ export default function ResultScreen() {
   const tipTicker = typeof params.ticker === 'string' ? params.ticker.trim() : ''
   const query = useTokenReport(isMint(mint) ? mint : undefined, claim)
   const { connection, sendMemo, signMessage } = useWallet()
-  const { t } = useLanguage()
+  const { language, t } = useLanguage()
   const log = useTipLog()
   const [signing, setSigning] = useState(false)
   const [signError, setSignError] = useState<string>()
@@ -68,13 +69,13 @@ export default function ResultScreen() {
     setSignError(undefined)
     try {
       const message = buildReceiptMemo({
-          claim,
-          claimActualPct: report.claimActualPct,
-          fetchedAt: report.fetchedAt,
-          mint: report.mint,
-          symbol: report.symbol,
-          verdict: report.verdict.status,
-        })
+        claim,
+        claimActualPct: report.claimActualPct,
+        fetchedAt: report.fetchedAt,
+        mint: report.mint,
+        symbol: report.symbol,
+        verdict: report.verdict.status,
+      })
       const signed = await signMessage(message)
       const transactionSignature = await sendMemo(message)
       log.attach(entryId, {
@@ -153,6 +154,9 @@ export default function ResultScreen() {
         ))}
         <MissingNotice missing={report.missing} />
       </Section>
+
+      <HypeReplayCard language={language} replay={report.hypeReplay} />
+      <RupeeExitCard language={language} liquidityUsd={report.pool?.reserveUsd} usdPerInr={report.usdPerInr} />
 
       <AppButton
         onPress={() => router.push({ params: { mint }, pathname: '/evidence' })}
