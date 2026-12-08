@@ -25,6 +25,10 @@ on:
         description: Version name for the APK (must match app.json unless you edit it)
         required: false
         default: ""
+      release_tag:
+        description: Existing tag to attach artifacts to (optional; use only for a corrective run)
+        required: false
+        default: ""
   push:
     tags:
       - "v*"
@@ -141,7 +145,11 @@ jobs:
           (cd android && ./gradlew --no-daemon --console=plain --stacktrace \
             -PreactNativeArchitectures=arm64-v8a assembleRelease)
           mkdir -p artifacts
-          APK_NAME="tipcheck-${GITHUB_REF_NAME#v}.apk"
+          VERSION_NAME="${{ inputs.version }}"
+          if [ -z "$VERSION_NAME" ]; then
+            VERSION_NAME="$(node -p "require('./app.json').expo.version")"
+          fi
+          APK_NAME="tipcheck-${VERSION_NAME}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "artifacts/$APK_NAME"
           APK_PATH="artifacts/$APK_NAME"
           echo "Signing mode: $TIPCHECK_SIGNING_MODE"
@@ -151,7 +159,7 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --print-certs "$APK_PATH"
-          APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK_PATH" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}')"
+          APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK_PATH" | awk -F': ' '/certificate SHA-256 digest:/{print $NF; exit}')"
           KEYSTORE_CERT_SHA256="$(keytool -list -v -keystore "$TIPCHECK_KEYSTORE_PATH" -storepass "$TIPCHECK_KEYSTORE_PASSWORD" -alias "$TIPCHECK_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}')"
           if [ -z "$APK_CERT_SHA256" ] || [ -z "$KEYSTORE_CERT_SHA256" ]; then
             echo "::error::Could not extract both APK and keystore certificate SHA-256 values."
@@ -173,9 +181,10 @@ jobs:
           if-no-files-found: error
 
       - name: Attach APK and checksum to the tag release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             mobile/artifacts/*.apk
             mobile/artifacts/*.sha256
