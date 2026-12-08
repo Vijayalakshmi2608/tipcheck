@@ -1,4 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
+import { useEffect, useState } from 'react'
 import { AppButton, Card } from '@/components/app-button'
 import type { EvidenceRow, Flag, TokenReport, Verdict } from '@/features/token/report'
 import { formatPct, formatTimestamp, formatUsd, shortAddress } from '@/features/token/format'
@@ -180,12 +181,32 @@ export function Skeleton({ label }: { label: string }) {
   )
 }
 
-export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorNotice({
+  message,
+  onRetry,
+  retryAfterSeconds,
+}: {
+  message: string
+  onRetry?: () => void
+  retryAfterSeconds?: number
+}) {
+  const [remaining, setRemaining] = useState(retryAfterSeconds ?? 0)
+  useEffect(() => {
+    setRemaining(retryAfterSeconds ?? 0)
+    if (!retryAfterSeconds || retryAfterSeconds <= 0) return
+    const timer = setInterval(() => setRemaining((value) => Math.max(0, value - 1)), 1_000)
+    return () => clearInterval(timer)
+  }, [retryAfterSeconds])
   return (
     <Card>
       <Text style={{ color: colors.mismatch, fontFamily: fonts.heading, fontSize: type.title }}>✕ Could not check</Text>
       <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.body }}>{message}</Text>
-      {onRetry ? <AppButton onPress={onRetry} title="Try again" variant="secondary" /> : null}
+      {remaining > 0 ? (
+        <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+          Try again in {remaining} seconds.
+        </Text>
+      ) : null}
+      {onRetry ? <AppButton disabled={remaining > 0} onPress={onRetry} title="Try again" variant="secondary" /> : null}
     </Card>
   )
 }

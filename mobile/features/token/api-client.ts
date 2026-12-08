@@ -1,20 +1,25 @@
 /**
- * Direct client for CoinGecko's public GeckoTerminal API.
+ * CoinGecko client with an optional Vercel Pro proxy.
  *
- * This API is keyless. The app deliberately sends no CoinGecko credential.
+ * The proxy URL is public configuration only; the CoinGecko credential remains
+ * exclusively in Vercel's server environment. If the proxy is absent, fails,
+ * or is rate-limited, the keyless public GeckoTerminal API is used.
  */
 
 export const GECKO_TERMINAL_BASE_URL = 'https://api.geckoterminal.com/api/v2'
 export const PUBLIC_CACHE_TTL_MS = 60_000
+export const MINT_CACHE_TTL_MS = 300_000
 const MAX_RATE_LIMIT_RETRIES = 2
 const RETRY_DELAYS_MS = [250, 750]
 const PUBLIC_API_VERSION = '20230203'
+const configuredProxyBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, '')
 
 export class ApiError extends Error {
   constructor(
     readonly code: string,
     message: string,
     readonly status: number = 0,
+    readonly retryAfterSeconds?: number,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -23,9 +28,9 @@ export class ApiError extends Error {
 
 export interface ApiResponse<T> {
   data: T
-  /** The public GeckoTerminal path used for this response. */
+  /** The proxy or public CoinGecko path used for this response. */
   upstream: string
-  /** Client fetch time; the public API does not provide a TipCheck timestamp header. */
+  /** Client fetch time; upstream timestamp headers are not required. */
   fetchedAt: string
 }
 
@@ -35,6 +40,9 @@ export interface RequestOptions {
   now?: () => number
   sleep?: (milliseconds: number) => Promise<void>
   signal?: AbortSignal
+  cacheTtlMs?: number
+  /** Internal escape hatch for the proxy's public fallback request. */
+  allowProxyFallback?: boolean
 }
 
 interface CacheEntry {
@@ -45,39 +53,56 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>()
 const inFlight = new Map<string, Promise<ApiResponse<unknown>>>()
 
-const RATE_LIMIT_MESSAGE =
-  'CoinGecko public data is rate-limited right now. Please wait about a minute before trying again.'
-
+const RATE_LIMIT_MESSAGE = 'CoinGecko public data is rate-limited right now.'
 const defaultSleep = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds))
 
 export function clearApiCache() {
   cache.clear()
 }
 
+export function proxyBaseUrl(): string | undefined {
+  return configuredProxyBaseUrl
+}
+
 export async function getJson<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+  const shouldTryProxy = !options.baseUrl && Boolean(configuredProxyBaseUrl) && options.allowProxyFallback !== false
+  if (shouldTryProxy) {
+    try {
+      return await getJsonAtBase<T>(path, { ...options, allowProxyFallback: false, baseUrl: configuredProxyBaseUrl })
+    } catch (error) {
+      if (isAbortError(error)) throw error
+      return await getJsonAtBase<T>(path, { ...options, allowProxyFallback: false, baseUrl: GECKO_TERMINAL_BASE_URL })
+    }
+  }
+  return await getJsonAtBase<T>(path, options)
+}
+
+async function getJsonAtBase<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
   const baseUrl = options.baseUrl ?? GECKO_TERMINAL_BASE_URL
   const now = options.now ?? Date.now
   const fetcher = options.fetcher ?? fetch
   const sleep = options.sleep ?? defaultSleep
   const url = `${baseUrl.replace(/\/+$/, '')}${path}`
+  const cacheTtlMs = options.cacheTtlMs ?? PUBLIC_CACHE_TTL_MS
   if (options.signal?.aborted) throw new DOMException('The request was cancelled.', 'AbortError')
   const cached = cache.get(url)
-
-  if (cached && cached.expiresAt > now()) {
-    return cached.response as ApiResponse<T>
-  }
+  if (cached && cached.expiresAt > now()) return cached.response as ApiResponse<T>
   if (cached) cache.delete(url)
 
   const existing = inFlight.get(url)
   if (existing) return await abortable(existing as Promise<ApiResponse<T>>, options.signal)
 
-  const request = fetchAndCache<T>(url, path, fetcher, now, sleep)
+  const request = fetchAndCache<T>(url, path, fetcher, now, sleep, cacheTtlMs)
   inFlight.set(url, request as Promise<ApiResponse<unknown>>)
   try {
     return await abortable(request, options.signal)
   } finally {
     if (inFlight.get(url) === request) inFlight.delete(url)
   }
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
 }
 
 async function abortable<T>(request: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
@@ -99,6 +124,7 @@ async function fetchAndCache<T>(
   fetcher: typeof fetch,
   now: () => number,
   sleep: (milliseconds: number) => Promise<void>,
+  cacheTtlMs: number,
 ): Promise<ApiResponse<T>> {
   let response: Response | undefined
   for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
@@ -106,9 +132,7 @@ async function fetchAndCache<T>(
     const timeout = setTimeout(() => controller.abort(), 15_000)
     try {
       response = await fetcher(url, {
-        headers: {
-          accept: `application/json;version=${PUBLIC_API_VERSION}`,
-        },
+        headers: { accept: `application/json;version=${PUBLIC_API_VERSION}` },
         signal: controller.signal,
       })
     } catch {
@@ -116,21 +140,28 @@ async function fetchAndCache<T>(
     } finally {
       clearTimeout(timeout)
     }
-
     if (response.status !== 429 || attempt === MAX_RATE_LIMIT_RETRIES) break
     await sleep(RETRY_DELAYS_MS[attempt])
   }
 
   if (!response) throw new ApiError('OFFLINE', 'Could not reach CoinGecko. Check your connection and try again.')
-
   if (!response.ok) {
-    if (response.status === 429) throw new ApiError('RATE_LIMITED', RATE_LIMIT_MESSAGE, response.status)
+    if (response.status === 429) {
+      const retryAfter = Number(response.headers.get('retry-after'))
+      const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : 60
+      throw new ApiError(
+        'RATE_LIMITED',
+        `${RATE_LIMIT_MESSAGE} Try again in ${seconds} seconds.`,
+        response.status,
+        seconds,
+      )
+    }
     let message = 'CoinGecko could not answer that check. Try again shortly.'
     try {
       const body = (await response.json()) as { error?: { message?: string }; status?: { error_message?: string } }
       message = body.error?.message ?? body.status?.error_message ?? message
     } catch {
-      // A non-JSON body changes nothing: the status already says it failed.
+      // A non-JSON body changes nothing.
     }
     throw new ApiError(`HTTP_${response.status}`, message, response.status)
   }
@@ -140,22 +171,21 @@ async function fetchAndCache<T>(
     fetchedAt: new Date(now()).toISOString(),
     upstream: path,
   }
-  cache.set(url, { expiresAt: now() + PUBLIC_CACHE_TTL_MS, response: result })
+  cache.set(url, { expiresAt: now() + cacheTtlMs, response: result })
   return result
 }
 
-/** Public GeckoTerminal paths used by the app. */
 export const tokenPaths = {
   info: (mint: string) => `/networks/solana/tokens/${mint}/info`,
   pools: (mint: string) => `/networks/solana/tokens/${mint}/pools`,
   token: (mint: string) => `/networks/solana/tokens/${mint}`,
+  topHolders: (mint: string) => `/networks/solana/tokens/${mint}/top_holders`,
 }
 
 export const poolPaths = {
   ohlcv: (pool: string, timeframe: 'hour' | 'day') => `/networks/solana/pools/${pool}/ohlcv/${timeframe}?limit=1000`,
 }
 
-/** Keyless public CoinGecko simple-price bridge for the rupee selector. */
 export const simplePricePaths = {
   tetherCurrency: '/simple/price?ids=tether&vs_currencies=usd,inr',
 }

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Text } from 'react-native'
 import { AppButton } from '@/components/app-button'
 import { Screen } from '@/components/screen'
-import { claimFromParams } from '@/features/claim/claim'
+import { CLAIM_WINDOWS, claimFromParams } from '@/features/claim/claim'
 import { useLanguage } from '@/features/i18n/language-provider'
 import { verdictKey } from '@/features/i18n/strings'
 import { makeEntryId } from '@/features/log/log'
@@ -11,6 +11,7 @@ import { useTipLog } from '@/features/log/tip-log-provider'
 import { buildReceiptMemo } from '@/features/receipt/receipt'
 import { isMint } from '@/features/token/mint'
 import { useTokenReport } from '@/features/token/use-token-report'
+import { ApiError } from '@/features/token/api-client'
 import { HypeReplayCard, RupeeExitCard } from '@/features/token/ui/market-insights'
 import { useWallet } from '@/features/wallet/wallet-provider'
 import {
@@ -124,7 +125,11 @@ export default function ResultScreen() {
     const message = query.error instanceof Error ? query.error.message : 'The check did not finish.'
     return (
       <Screen>
-        <ErrorNotice message={message} onRetry={() => void query.refetch()} />
+        <ErrorNotice
+          message={message}
+          onRetry={() => void query.refetch()}
+          retryAfterSeconds={query.error instanceof ApiError ? query.error.retryAfterSeconds : undefined}
+        />
         <Attribution />
       </Screen>
     )
@@ -155,8 +160,13 @@ export default function ResultScreen() {
         <MissingNotice missing={report.missing} />
       </Section>
 
-      <HypeReplayCard language={language} replay={report.hypeReplay} />
-      <RupeeExitCard language={language} liquidityUsd={report.pool?.reserveUsd} usdPerInr={report.usdPerInr} />
+      <HypeReplayCard
+        language={language}
+        poolAddress={report.pool?.address}
+        replay={report.hypeReplay}
+        windowHours={claim ? CLAIM_WINDOWS[claim.window].hours : 24}
+      />
+      <RupeeExitCard language={language} liquidityUsd={report.pool?.reserveUsd} />
 
       <AppButton
         onPress={() => router.push({ params: { mint }, pathname: '/evidence' })}

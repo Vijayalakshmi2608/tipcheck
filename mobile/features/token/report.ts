@@ -7,7 +7,13 @@ import {
   type Claim,
   type ClaimWindow,
 } from '@/features/claim/claim'
-import type { OhlcvResponse, TokenDataResponse, TokenInfoResponse, TokenPoolsResponse } from './types'
+import type {
+  OhlcvResponse,
+  TokenDataResponse,
+  TokenInfoResponse,
+  TokenPoolsResponse,
+  TopHoldersResponse,
+} from './types'
 import { calculateHypeReplay, type HypeReplay } from './hype-replay'
 
 /**
@@ -66,6 +72,7 @@ export interface ReportSources {
   claimOhlcv?: ReportSource
   hypeOhlcv?: ReportSource
   simplePrice?: ReportSource
+  topHolders?: ReportSource
 }
 
 export interface TokenReport {
@@ -88,6 +95,7 @@ export interface TokenReport {
     change24hPct?: number
   }
   top10Pct?: number
+  topHolderAddresses?: string[]
   security: {
     gtScore?: number
     honeypot?: boolean | 'unknown'
@@ -120,6 +128,7 @@ export interface BuildReportInput {
   claimOhlcv?: OhlcvResponse
   hypeOhlcv?: OhlcvResponse
   usdPerInr?: number
+  topHolders?: TopHoldersResponse
   claim?: Claim
   sources: ReportSources
 }
@@ -177,6 +186,9 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   // The public keyless API does not expose holder addresses. It may expose this
   // aggregate in token info; use it only when CoinGecko actually returned it.
   const top10Pct = toNumber(infoAttributes?.holders?.distribution_percentage?.top_10)
+  const topHolderAddresses = input.topHolders?.data?.attributes?.holders
+    ?.map((holder) => holder.address)
+    .filter((address): address is string => Boolean(address))
 
   const change7dPct = changeOverDays(input.ohlcv?.data.attributes.ohlcv_list, 7, input.now)
 
@@ -189,7 +201,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
       : undefined
   const hypeWindowHours = input.claim ? CLAIM_WINDOWS[input.claim.window].hours : 24
   const hypeReplay = calculateHypeReplay(
-    (input.hypeOhlcv ?? input.claimOhlcv ?? input.ohlcv)?.data.attributes.ohlcv_list,
+    (input.hypeOhlcv ?? (input.claim ? input.claimOhlcv : undefined))?.data.attributes.ohlcv_list,
     hypeWindowHours,
     input.now,
   )
@@ -334,6 +346,14 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     `/networks/solana/tokens/${input.mint}/info`,
   )
   add(
+    'top_holders',
+    'Top holder addresses',
+    topHolderAddresses?.length ? `${topHolderAddresses.length} addresses` : undefined,
+    'Holder addresses returned by the optional CoinGecko Pro top_holders endpoint. If the proxy is unavailable, this check is Cannot verify.',
+    input.sources.topHolders,
+    `/networks/solana/tokens/${input.mint}/top_holders`,
+  )
+  add(
     'gt_score',
     'GT score',
     security.gtScore === undefined ? undefined : String(round(security.gtScore, 1)),
@@ -369,7 +389,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   const missing: string[] = []
   if (!input.token) missing.push('token data')
   if (!input.pools || (input.pools.data?.length ?? 0) === 0) missing.push('pools')
-  missing.push('top holder addresses (Cannot verify on the public API)')
+  if (!topHolderAddresses?.length) missing.push('top holder addresses (Cannot verify on the public API)')
   if (!infoAttributes?.holders?.distribution_percentage?.top_10) missing.push('holder concentration')
   if (!input.ohlcv || change7dPct === undefined) missing.push('price history')
   if (!input.info) missing.push('token info')
@@ -405,6 +425,7 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     security,
     symbol: attributes?.symbol ?? infoAttributes?.symbol ?? '???',
     top10Pct,
+    topHolderAddresses,
     hypeReplay,
     usdPerInr: input.usdPerInr,
     verdict: input.claim ? buildClaimVerdict(input.claim, claimActualPct) : NO_CLAIM_VERDICT,

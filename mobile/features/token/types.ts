@@ -114,3 +114,16 @@ export interface SimplePriceResponse {
     inr?: number
   }
 }
+
+export interface TopHoldersResponse {
+  data?: {
+    id?: string
+    attributes?: {
+      holders?: Array<{
+        address?: string
+        amount?: string
+        percentage?: string
+      }>
+    }
+  }
+}

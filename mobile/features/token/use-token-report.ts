@@ -1,15 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { CLAIM_WINDOWS, type Claim } from '@/features/claim/claim'
-import { getJson, poolPaths, simplePricePaths, tokenPaths } from './api-client'
+import { getJson, MINT_CACHE_TTL_MS, poolPaths, proxyBaseUrl, tokenPaths } from './api-client'
 import { buildTokenReport } from './report'
-import { usdPerInrFromStablecoin } from './price-impact'
 import { toNumber } from './format'
 import type {
   OhlcvResponse,
-  SimplePriceResponse,
   TokenDataResponse,
   TokenInfoResponse,
   TokenPoolsResponse,
+  TopHoldersResponse,
 } from './types'
 
 function primaryPool(response: TokenPoolsResponse | undefined) {
@@ -23,50 +22,40 @@ export function useTokenReport(mint: string | undefined, claim?: Claim) {
 
   return useQuery({
     enabled: Boolean(mint),
-    queryKey: ['token-report', mint, claim?.window ?? null, claim?.claimedPct ?? null],
     queryFn: async ({ signal }) => {
       if (!mint) throw new Error('No token address')
       const now = Date.now()
-
-      const [token, info, pools, simplePrice] = await Promise.allSettled([
-        getJson<TokenDataResponse>(tokenPaths.token(mint), { signal }),
-        getJson<TokenInfoResponse>(tokenPaths.info(mint), { signal }),
-        getJson<TokenPoolsResponse>(tokenPaths.pools(mint), { signal }),
-        getJson<SimplePriceResponse>(simplePricePaths.tetherCurrency, {
-          baseUrl: 'https://api.coingecko.com/api/v3',
-          signal,
-        }),
+      const requestOptions = { cacheTtlMs: MINT_CACHE_TTL_MS, signal }
+      const [token, info, pools, topHolders] = await Promise.allSettled([
+        getJson<TokenDataResponse>(tokenPaths.token(mint), requestOptions),
+        getJson<TokenInfoResponse>(tokenPaths.info(mint), requestOptions),
+        getJson<TokenPoolsResponse>(tokenPaths.pools(mint), requestOptions),
+        proxyBaseUrl()
+          ? getJson<TopHoldersResponse>(tokenPaths.topHolders(mint), requestOptions)
+          : Promise.resolve(undefined),
       ])
 
-      // Token data is the spine of the card: without it there is nothing to show.
       if (token.status === 'rejected') throw token.reason
-
       const poolsResponse = pools.status === 'fulfilled' ? pools.value : undefined
       const pool = primaryPool(poolsResponse?.data)
-      const hypeWindowHours = claim ? CLAIM_WINDOWS[claim.window].hours : 24
-      const hypeTimeframe = hypeWindowHours <= 24 ? 'hour' : 'day'
       const [ohlcv, hourly] = await Promise.allSettled([
         pool
-          ? getJson<OhlcvResponse>(poolPaths.ohlcv(pool.attributes.address, 'day'), { signal })
+          ? getJson<OhlcvResponse>(poolPaths.ohlcv(pool.attributes.address, 'day'), requestOptions)
           : Promise.resolve(null),
-        pool && (claimTimeframe === 'hour' || hypeTimeframe === 'hour')
-          ? getJson<OhlcvResponse>(poolPaths.ohlcv(pool.attributes.address, 'hour'), { signal })
+        pool && claimTimeframe === 'hour'
+          ? getJson<OhlcvResponse>(poolPaths.ohlcv(pool.attributes.address, 'hour'), requestOptions)
           : Promise.resolve(null),
       ])
 
       const dailyResponse = ohlcv.status === 'fulfilled' && ohlcv.value ? ohlcv.value : undefined
       const hourlyResponse = hourly.status === 'fulfilled' && hourly.value ? hourly.value : undefined
       const infoResponse = info.status === 'fulfilled' ? info.value : undefined
-      const simplePriceResponse = simplePrice.status === 'fulfilled' ? simplePrice.value : undefined
-      const usdPerInr = usdPerInrFromStablecoin(
-        simplePriceResponse?.data.tether?.inr,
-        simplePriceResponse?.data.tether?.usd,
-      )
+      const topHoldersResponse = topHolders.status === 'fulfilled' ? topHolders.value : undefined
 
       return buildTokenReport({
         claim,
         claimOhlcv: claimTimeframe === 'day' ? dailyResponse?.data : hourlyResponse?.data,
-        hypeOhlcv: hypeTimeframe === 'hour' ? hourlyResponse?.data : dailyResponse?.data,
+        hypeOhlcv: claim ? (claimTimeframe === 'hour' ? hourlyResponse?.data : dailyResponse?.data) : undefined,
         info: infoResponse?.data,
         mint,
         now,
@@ -74,16 +63,18 @@ export function useTokenReport(mint: string | undefined, claim?: Claim) {
         pools: poolsResponse?.data,
         sources: {
           claimOhlcv: claimTimeframe === 'day' ? dailyResponse : hourlyResponse,
-          hypeOhlcv: hypeTimeframe === 'hour' ? hourlyResponse : dailyResponse,
+          hypeOhlcv: claim ? (claimTimeframe === 'hour' ? hourlyResponse : dailyResponse) : undefined,
           info: infoResponse,
           ohlcv: dailyResponse,
           pools: poolsResponse,
-          simplePrice: simplePriceResponse,
+          topHolders: topHoldersResponse,
           token: token.value,
         },
         token: token.value.data,
-        usdPerInr,
+        topHolders: topHoldersResponse?.data,
       })
     },
+    queryKey: ['token-report', mint, claim?.window ?? null, claim?.claimedPct ?? null],
+    staleTime: MINT_CACHE_TTL_MS,
   })
 }

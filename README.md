@@ -20,9 +20,9 @@ The development build needs an Android device or emulator. The app can check pub
 
 ## How CoinGecko API is used
 
-The app calls CoinGecko's public [GeckoTerminal Onchain API](https://api.geckoterminal.com/api/v2) directly from the phone on the Solana network. The base URL and network are fixed in `mobile/features/token/api-client.ts`. No CoinGecko key, proxy, server URL, or credential is bundled, stored in the repository, or sent by the app.
+The app can use the optional `EXPO_PUBLIC_API_BASE_URL` public configuration to call the separate Vercel project in `api-proxy/` first. That project calls CoinGecko Pro at `https://pro-api.coingecko.com/api/v3` with `x-cg-pro-api-key` from Vercel's encrypted `COINGECKO_API_KEY` environment variable. The key never enters this repository, GitHub Actions variables, mobile source, or the APK. If the proxy is absent, fails, or returns 429, the phone falls back to CoinGecko's keyless [GeckoTerminal Onchain API](https://api.geckoterminal.com/api/v2).
 
-The client sends `Accept: application/json;version=20230203`, caches successful responses in memory for 60 seconds, and retries HTTP 429 twice with short backoff. When the public approximately 10-calls-per-minute limit is reached, the user sees a clear rate-limit state: **CoinGecko public data is rate-limited right now. Please wait about a minute before trying again.** Screens that show market data and the share card retain the exact attribution **Data by Coingecko API**.
+The proxy allowlists only token, token info, pools, OHLCV, top-holder, and simple-price routes, returns JSON for 429/upstream failures, and caches successful responses for 60 seconds per serverless instance. The mobile client shares its request cache across screens, keeps each mint's report fresh for five minutes, and shows a retry countdown when both sources rate-limit. Screens that show market data and the share card retain the exact attribution **Data by Coingecko API**.
 
 The app uses these public endpoints:
 
@@ -30,11 +30,12 @@ The app uses these public endpoints:
 - `/networks/solana/tokens/{mint}/info` for GeckoTerminal score, security fields, authorities, and aggregate top-10 holder concentration when supplied.
 - `/networks/solana/tokens/{mint}/pools` for the largest-pool change, liquidity, volume, and pool age.
 - `/networks/solana/pools/{pool}/ohlcv/day` and `/ohlcv/hour` for seven-day history and claim windows, using the largest pool returned for the token.
+- `/networks/solana/tokens/{mint}/top_holders` through the Pro proxy when configured. A successful response supplies holder addresses; without a proxy response, the holder-address check remains **Cannot verify** and the app never guesses.
 - The hourly OHLCV series from the largest pool also powers **Hype Replay**. The default window is the last 24 hours (or the claimed window when one is supplied); TipCheck shows a compact chart, peak price, time since peak, current price, and drop from peak. If the series is absent or does not cover the window, it says **Cannot verify**.
 - The public CoinGecko simple-price endpoint `https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=usd,inr` supplies a Tether USD/INR bridge for the **Rupee Exit Test**. If that response is unavailable, the screen asks the user for a USD amount instead.
 - Rupee Exit uses the documented balanced constant-product approximation `impact = amountUsd / (liquidityUsd / 2 + amountUsd) * 100`. It is labelled **Estimate, not a guarantee** because fees, routing, slippage, and pool imbalance are not modelled. It uses main-pool liquidity and says **Cannot verify** when liquidity is missing or below $50,000; the existing low-liquidity warning remains visible.
 
-The public keyless API does not expose the top-holder address list. TipCheck never guesses those addresses or derives a concentration number from missing data. The holder-address check is shown as **Cannot verify**. Aggregate top-10 concentration is used only when `/info` actually returns `holders.distribution_percentage.top_10`; if it is absent, that concentration check is also **Cannot verify**.
+The keyless public API does not expose the top-holder address list. TipCheck never guesses those addresses or derives a concentration number from missing data. Aggregate top-10 concentration is used only when `/info` actually returns `holders.distribution_percentage.top_10`; if it is absent, that concentration check is also **Cannot verify**. See [`api-proxy/README.md`](api-proxy/README.md) for the separate Vercel deployment steps and route allowlist.
 
 ## How Solana Mobile is used
 
@@ -86,7 +87,7 @@ A throwaway-signed APK is suitable for hackathon judging and download testing, b
 - `TIPCHECK_KEY_ALIAS`
 - `TIPCHECK_KEY_PASSWORD`
 
-There is no CoinGecko secret and no API URL build input.
+`EXPO_PUBLIC_API_BASE_URL` is an optional public GitHub Actions **variable**, not a secret. The build works without it. `COINGECKO_API_KEY` belongs only in the Vercel project's encrypted environment settings.
 
 ## Limits
 

@@ -10,6 +10,7 @@ import { buildCardText } from '@/features/share/card-text'
 import { formatPct } from '@/features/token/format'
 import { isMint } from '@/features/token/mint'
 import { useTokenReport } from '@/features/token/use-token-report'
+import { ApiError } from '@/features/token/api-client'
 import { Attribution, ErrorNotice, Skeleton } from '@/features/token/ui/report-ui'
 import { coingeckoAttribution, colors, fonts, radius, space, type } from '@/constants/theme'
 
@@ -55,7 +56,11 @@ export default function CardScreen() {
     const message = query.error instanceof Error ? query.error.message : 'The card could not be built.'
     return (
       <Screen>
-        <ErrorNotice message={message} onRetry={() => void query.refetch()} />
+        <ErrorNotice
+          message={message}
+          onRetry={() => void query.refetch()}
+          retryAfterSeconds={query.error instanceof ApiError ? query.error.retryAfterSeconds : undefined}
+        />
       </Screen>
     )
   }

@@ -1,36 +1,80 @@
+import { useQuery } from '@tanstack/react-query'
 import { memo, useMemo, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { coingeckoAttribution, colors, fonts, radius, space, touchTarget, type } from '@/constants/theme'
 import { stringsFor, type Language } from '@/features/i18n/strings'
 import { formatAge, formatPct, formatUsd } from '../format'
-import { calculateExitEstimate, constantProductPriceImpactPct } from '../price-impact'
-import type { HypeReplay } from '../hype-replay'
+import { calculateHypeReplay, type HypeReplay } from '../hype-replay'
+import { getJson, poolPaths, simplePricePaths } from '../api-client'
+import { calculateExitEstimate, constantProductPriceImpactPct, usdPerInrFromStablecoin } from '../price-impact'
+import type { OhlcvResponse, SimplePriceResponse } from '../types'
+
+const CARD_STYLE = {
+  backgroundColor: colors.card,
+  borderColor: colors.border,
+  borderRadius: radius.card,
+  borderWidth: 1,
+  gap: space(1),
+  padding: space(2),
+} as const
 
 export const HypeReplayCard = memo(function HypeReplayCard({
   language,
+  poolAddress,
   replay,
+  windowHours = 24,
 }: {
   language: Language
+  poolAddress?: string
   replay?: HypeReplay
+  windowHours?: number
 }) {
   const strings = stringsFor(language)
-  if (!replay) {
+  const [open, setOpen] = useState(Boolean(replay))
+  const query = useQuery({
+    enabled: open && !replay && Boolean(poolAddress),
+    queryFn: async ({ signal }) => {
+      if (!poolAddress) return undefined
+      const response = await getJson<OhlcvResponse>(poolPaths.ohlcv(poolAddress, windowHours <= 24 ? 'hour' : 'day'), {
+        signal,
+      })
+      return calculateHypeReplay(response.data.data.attributes.ohlcv_list, windowHours, Date.now())
+    },
+    queryKey: ['hype-replay', poolAddress, windowHours],
+    staleTime: 300_000,
+  })
+  const shown = replay ?? query.data
+
+  if (!open) {
     return (
-      <View
-        style={{
-          backgroundColor: colors.card,
-          borderColor: colors.border,
-          borderRadius: radius.card,
-          borderWidth: 1,
-          gap: space(1),
-          padding: space(2),
-        }}
-      >
+      <View style={CARD_STYLE} testID="hype-replay-closed">
+        <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.title }}>
+          {strings.hypeReplay}
+        </Text>
+        <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+          Open to load the main-pool OHLCV replay.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setOpen(true)}
+          style={{ minHeight: touchTarget, justifyContent: 'center' }}
+        >
+          <Text style={{ color: colors.primary, fontFamily: fonts.bodyMedium, fontSize: type.body }}>
+            Open Hype Replay
+          </Text>
+        </Pressable>
+      </View>
+    )
+  }
+
+  if (!shown) {
+    return (
+      <View style={CARD_STYLE} testID="hype-replay">
         <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.title }}>
           {strings.hypeReplay}
         </Text>
         <Text accessibilityRole="alert" style={{ color: colors.unknown, fontFamily: fonts.body, fontSize: type.body }}>
-          {strings.cannotVerify}: price history is unavailable for this window.
+          {query.isPending ? 'Loading OHLCV history…' : strings.cannotVerify}
         </Text>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
           {coingeckoAttribution}
@@ -39,7 +83,7 @@ export const HypeReplayCard = memo(function HypeReplayCard({
     )
   }
 
-  const prices = replay.points.map((point) => point.price)
+  const prices = shown.points.map((point) => point.price)
   const minimum = Math.min(...prices)
   const maximum = Math.max(...prices)
   const span = Math.max(0.00000001, maximum - minimum)
@@ -47,15 +91,8 @@ export const HypeReplayCard = memo(function HypeReplayCard({
   return (
     <View
       accessible
-      accessibilityLabel={`${strings.hypeReplay}. ${strings.peakPrice} ${formatUsd(replay.peakPrice)}. ${strings.currentPrice} ${formatUsd(replay.currentPrice)}. ${strings.dropFromPeak} ${formatPct(-replay.dropPct)}.`}
-      style={{
-        backgroundColor: colors.card,
-        borderColor: colors.border,
-        borderRadius: radius.card,
-        borderWidth: 1,
-        gap: space(1),
-        padding: space(2),
-      }}
+      accessibilityLabel={`${strings.hypeReplay}. ${strings.peakPrice} ${formatUsd(shown.peakPrice)}.`}
+      style={CARD_STYLE}
       testID="hype-replay"
     >
       <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.title }}>{strings.hypeReplay}</Text>
@@ -63,7 +100,7 @@ export const HypeReplayCard = memo(function HypeReplayCard({
         accessibilityLabel="OHLCV close chart"
         style={{ alignItems: 'flex-end', flexDirection: 'row', gap: 3, height: 72 }}
       >
-        {replay.points.map((point) => (
+        {shown.points.map((point) => (
           <View
             key={point.timestamp}
             style={{
@@ -77,16 +114,16 @@ export const HypeReplayCard = memo(function HypeReplayCard({
       </View>
       <View style={{ gap: space(0.5) }}>
         <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.body }}>
-          {strings.peakPrice}: {formatUsd(replay.peakPrice)}
+          {strings.peakPrice}: {formatUsd(shown.peakPrice)}
         </Text>
         <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.body }}>
-          {strings.timeSincePeak}: {formatAge(replay.hoursSincePeak)} ago
+          {strings.timeSincePeak}: {formatAge(shown.hoursSincePeak)} ago
         </Text>
         <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.body }}>
-          {strings.currentPrice}: {formatUsd(replay.currentPrice)}
+          {strings.currentPrice}: {formatUsd(shown.currentPrice)}
         </Text>
         <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.body }}>
-          {strings.dropFromPeak}: {formatPct(-replay.dropPct)}
+          {strings.dropFromPeak}: {formatPct(-shown.dropPct)}
         </Text>
       </View>
       <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
@@ -99,18 +136,24 @@ export const HypeReplayCard = memo(function HypeReplayCard({
 export const RupeeExitCard = memo(function RupeeExitCard({
   language,
   liquidityUsd,
-  usdPerInr,
 }: {
   language: Language
   liquidityUsd?: number
-  usdPerInr?: number
 }) {
   const strings = stringsFor(language)
+  const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState('1000')
   const [custom, setCustom] = useState('')
   const [usdOverride, setUsdOverride] = useState('')
   const isCustom = selected === 'custom'
   const amountInr = isCustom ? Number(custom) : Number(selected)
+  const priceQuery = useQuery({
+    enabled: open,
+    queryFn: ({ signal }) => getJson<SimplePriceResponse>(simplePricePaths.tetherCurrency, { signal }),
+    queryKey: ['simple-price', 'tether-inr'],
+    staleTime: 300_000,
+  })
+  const usdPerInr = usdPerInrFromStablecoin(priceQuery.data?.data.tether?.inr, priceQuery.data?.data.tether?.usd)
   const estimate = useMemo(() => {
     const calculated = calculateExitEstimate(amountInr, usdPerInr, liquidityUsd)
     if (calculated.amountUsd !== undefined) return calculated
@@ -119,24 +162,36 @@ export const RupeeExitCard = memo(function RupeeExitCard({
       amountUsd: Number.isFinite(fallbackUsd) && fallbackUsd > 0 ? fallbackUsd : undefined,
       impactPct: undefined,
     }
-  }, [amountInr, custom, liquidityUsd, selected, usdOverride, usdPerInr])
+  }, [amountInr, liquidityUsd, usdOverride, usdPerInr])
   const impact =
     estimate.amountUsd !== undefined && liquidityUsd !== undefined && liquidityUsd >= 50_000
       ? constantProductPriceImpactPct(estimate.amountUsd, liquidityUsd)
       : undefined
 
+  if (!open) {
+    return (
+      <View style={CARD_STYLE} testID="rupee-exit-test-closed">
+        <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.title }}>
+          {strings.rupeeExitTest}
+        </Text>
+        <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+          Open to fetch the public INR conversion.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setOpen(true)}
+          style={{ minHeight: touchTarget, justifyContent: 'center' }}
+        >
+          <Text style={{ color: colors.primary, fontFamily: fonts.bodyMedium, fontSize: type.body }}>
+            Open Rupee Exit Test
+          </Text>
+        </Pressable>
+      </View>
+    )
+  }
+
   return (
-    <View
-      style={{
-        backgroundColor: colors.card,
-        borderColor: colors.border,
-        borderRadius: radius.card,
-        borderWidth: 1,
-        gap: space(1),
-        padding: space(2),
-      }}
-      testID="rupee-exit-test"
-    >
+    <View style={CARD_STYLE} testID="rupee-exit-test">
       <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.title }}>
         {strings.rupeeExitTest}
       </Text>

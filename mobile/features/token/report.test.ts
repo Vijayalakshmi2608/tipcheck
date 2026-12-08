@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { buildTokenReport, changeOverDays, NO_CLAIM_VERDICT, THRESHOLDS } from './report'
-import type { OhlcvResponse, TokenDataResponse, TokenInfoResponse, TokenPoolsResponse } from './types'
+import type {
+  OhlcvResponse,
+  TokenDataResponse,
+  TokenInfoResponse,
+  TokenPoolsResponse,
+  TopHoldersResponse,
+} from './types'
 
 const MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const NOW = Date.parse('2026-12-06T12:00:00.000Z')
@@ -103,6 +109,7 @@ function build(
     ohlcv?: OhlcvResponse
     claim?: { claimedPct: number; window: '1h' | '24h' | '7d' | '30d' }
     claimOhlcv?: OhlcvResponse
+    topHolders?: TopHoldersResponse
   } = {},
 ) {
   // `in` rather than `??`, so a test can say "this data set is absent" by passing undefined.
@@ -125,6 +132,7 @@ function build(
     pools: pick('pools', pools(72)),
     sources,
     token: pick('token', tokenData()),
+    topHolders: overrides.topHolders,
   })
 }
 
@@ -141,6 +149,15 @@ describe('buildTokenReport', () => {
     expect(report.pool?.dex).toBe('raydium')
     expect(report.top10Pct).toBe(25)
     expect(report.security.gtScore).toBe(71.5)
+  })
+
+  it('shows holder addresses when the optional proxy endpoint supplies them', () => {
+    const address = 'Holder111111111111111111111111111111111111'
+    const report = build({ topHolders: { data: { attributes: { holders: [{ address }] } } } })
+
+    expect(report.topHolderAddresses).toEqual([address])
+    expect(report.missing).not.toContain('top holder addresses (Cannot verify on the public API)')
+    expect(report.evidence.find((row) => row.id === 'top_holders')?.value).toBe('1 addresses')
   })
 
   it('raises the documented flags with the value and the rule attached', () => {
