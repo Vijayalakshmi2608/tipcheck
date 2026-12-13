@@ -92,14 +92,16 @@ describe('buildReceiptText', () => {
     }
 
     const text = buildReceiptText(receipt, 'valid', {
-      attribution: 'Data by Coingecko API',
+      attribution:
+        'Data provided by Coingecko (https://www.coingecko.com/)\nOn-chain data provided by GeckoTerminal (https://www.geckoterminal.com/)',
       notFinancialAdvice: 'Not financial advice',
     })
 
     expect(text).toContain(receipt.message)
     expect(text).toContain(`Signer: ${receipt.address}`)
     expect(text).toContain(`Signature check: ${'valid'}`)
-    expect(text).toContain('Data by Coingecko API')
+    expect(text).toContain('Data provided by Coingecko (https://www.coingecko.com/)')
+    expect(text).toContain('On-chain data provided by GeckoTerminal (https://www.geckoterminal.com/)')
     expect(text).toContain('Not financial advice')
   })
 })

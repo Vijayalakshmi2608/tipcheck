@@ -2,9 +2,9 @@
  * The two languages TipCheck writes in.
  *
  * English stays alongside Tamil wherever a requirement names an English line:
- * "Data by Coingecko API" is never translated, and "Not financial advice"
- * appears in Tamil mode as well. The evidence rules stay in English because
- * they quote CoinGecko's own fields.
+ * The approved CoinGecko and GeckoTerminal attribution lines remain in English,
+ * and "Not financial advice" appears in Tamil mode as well. The evidence rules
+ * stay in English because they quote the providers' own fields.
  */
 
 export type Language = 'en' | 'ta'

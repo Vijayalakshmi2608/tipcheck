@@ -9,10 +9,10 @@ import { useTipLog } from '@/features/log/tip-log-provider'
 import { isMint, normaliseMintInput } from '@/features/token/mint'
 import { WalletPanel } from '@/features/wallet/wallet-panel'
 import {
-  coingeckoAttribution,
   colors,
   fonts,
   notFinancialAdvice,
+  onChainDataAttribution,
   radius,
   space,
   touchTarget,
@@ -43,8 +43,8 @@ export default function HomeScreen() {
 
       <Card>
         <Text style={{ color: colors.text, fontFamily: fonts.bodyMedium, fontSize: type.body }}>
-          A tip says a token went up. Paste the token address to see what the chain actually did, and where every
-          number comes from.
+          A tip says a token went up. Paste the token address to see what the chain actually did, and where every number
+          comes from.
         </Text>
         <TextInput
           accessibilityHint="Paste a Solana token address, 32 to 44 base58 characters."
@@ -126,12 +126,7 @@ export default function HomeScreen() {
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>
           {flagged > 0 ? `${flagged} ${t('alerts')}` : t('logEmpty')}
         </Text>
-        <AppButton
-          onPress={() => router.push('/log')}
-          testID="open-log"
-          title={t('tipLog')}
-          variant="secondary"
-        />
+        <AppButton onPress={() => router.push('/log')} testID="open-log" title={t('tipLog')} variant="secondary" />
       </Card>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(1) }}>
@@ -185,7 +180,7 @@ export default function HomeScreen() {
 
       <View style={{ gap: space(0.5), paddingTop: space(1) }}>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-          {coingeckoAttribution}
+          {onChainDataAttribution}
         </Text>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
           {notFinancialAdvice}

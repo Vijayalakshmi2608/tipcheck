@@ -21,7 +21,8 @@ describe('buildCardText', () => {
     expect(text).toContain(STRINGS.en.verdictMismatch)
     expect(text).toContain('The tip claims: +40.0% / 24h')
     expect(text).toContain('CoinGecko shows: +12.4% / 24h')
-    expect(text).toContain('Data by Coingecko API')
+    expect(text).toContain('Data provided by Coingecko (https://www.coingecko.com/)')
+    expect(text).toContain('On-chain data provided by GeckoTerminal (https://www.geckoterminal.com/)')
     expect(text).toContain('Not financial advice')
     expect(text).toContain('2026-12-06 11:59 UTC')
   })
@@ -39,8 +40,9 @@ describe('buildCardText', () => {
     expect(text).toContain(STRINGS.ta.verdictCannot)
     expect(text).toContain('• Thin liquidity')
     expect(text).toContain('• New pool')
-    // The required attribution stays exactly as written, and the disclaimer appears in both languages.
-    expect(text).toContain('Data by Coingecko API')
+    // Provider attribution stays in English, and the disclaimer appears in both languages.
+    expect(text).toContain('Data provided by Coingecko (https://www.coingecko.com/)')
+    expect(text).toContain('On-chain data provided by GeckoTerminal (https://www.geckoterminal.com/)')
     expect(text).toContain('Not financial advice')
     expect(text).toContain(STRINGS.ta.notFinancialAdvice)
   })

@@ -11,8 +11,8 @@ import { formatPct } from '@/features/token/format'
 import { isMint } from '@/features/token/mint'
 import { useTokenReport } from '@/features/token/use-token-report'
 import { ApiError } from '@/features/token/api-client'
-import { Attribution, ErrorNotice, Skeleton } from '@/features/token/ui/report-ui'
-import { coingeckoAttribution, colors, fonts, radius, space, type } from '@/constants/theme'
+import { ErrorNotice, Skeleton } from '@/features/token/ui/report-ui'
+import { colors, fonts, onChainDataAttribution, priceDataAttribution, radius, space, type } from '@/constants/theme'
 
 const VERDICT_COLOR = {
   cannot_verify: colors.unknown,
@@ -149,7 +149,10 @@ export default function CardScreen() {
         </View>
 
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-          {coingeckoAttribution}
+          {priceDataAttribution}
+        </Text>
+        <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+          {onChainDataAttribution}
         </Text>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
           Not financial advice · {t('notFinancialAdvice')}
@@ -157,7 +160,6 @@ export default function CardScreen() {
       </View>
 
       <AppButton onPress={() => void share()} testID="share-card-button" title={t('share')} />
-      <Attribution fetchedAt={report.fetchedAt} disclaimer={t('notFinancialAdvice')} />
     </Screen>
   )
 }

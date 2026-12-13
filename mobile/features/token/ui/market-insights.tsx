@@ -1,7 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { memo, useMemo, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
-import { coingeckoAttribution, colors, fonts, radius, space, touchTarget, type } from '@/constants/theme'
+import {
+  colors,
+  fonts,
+  onChainDataAttribution,
+  priceDataAttribution,
+  radius,
+  space,
+  touchTarget,
+  type,
+} from '@/constants/theme'
 import { stringsFor, type Language } from '@/features/i18n/strings'
 import { formatAge, formatPct, formatUsd } from '../format'
 import { calculateHypeReplay, type HypeReplay } from '../hype-replay'
@@ -77,7 +86,7 @@ export const HypeReplayCard = memo(function HypeReplayCard({
           {query.isPending ? 'Loading OHLCV history…' : strings.cannotVerify}
         </Text>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-          {coingeckoAttribution}
+          {onChainDataAttribution}
         </Text>
       </View>
     )
@@ -127,7 +136,7 @@ export const HypeReplayCard = memo(function HypeReplayCard({
         </Text>
       </View>
       <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-        {coingeckoAttribution}
+        {onChainDataAttribution}
       </Text>
     </View>
   )
@@ -288,7 +297,10 @@ export const RupeeExitCard = memo(function RupeeExitCard({
         </Text>
       ) : null}
       <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-        {coingeckoAttribution}
+        {priceDataAttribution}
+      </Text>
+      <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+        {onChainDataAttribution}
       </Text>
     </View>
   )

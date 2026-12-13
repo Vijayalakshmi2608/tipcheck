@@ -5,15 +5,10 @@ import { AppButton, Card } from '@/components/app-button'
 import { Screen } from '@/components/screen'
 import { useLanguage } from '@/features/i18n/language-provider'
 import { useTipLog } from '@/features/log/tip-log-provider'
-import {
-  buildReceiptText,
-  verifyReceipt,
-  type ReceiptCheck,
-  type ReceiptRecord,
-} from '@/features/receipt/receipt'
+import { buildReceiptText, verifyReceipt, type ReceiptCheck, type ReceiptRecord } from '@/features/receipt/receipt'
 import { formatTimestamp } from '@/features/token/format'
 import { Attribution, ErrorNotice } from '@/features/token/ui/report-ui'
-import { coingeckoAttribution, colors, fonts, radius, space, type } from '@/constants/theme'
+import { colors, fonts, onChainDataAttribution, priceDataAttribution, radius, space, type } from '@/constants/theme'
 
 const CHECK_STYLE: Record<ReceiptCheck, { color: string; icon: string }> = {
   invalid: { color: colors.mismatch, icon: '✕' },
@@ -62,7 +57,10 @@ export default function VerifyScreen() {
   return (
     <Screen>
       <View style={{ gap: space(1) }}>
-        <Text accessibilityRole="header" style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.display }}>
+        <Text
+          accessibilityRole="header"
+          style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.display }}
+        >
           {t('receipt')}
         </Text>
         <View
@@ -96,7 +94,9 @@ export default function VerifyScreen() {
         {receipt.transactionSignature ? (
           <Text
             accessibilityRole="link"
-            onPress={() => void Linking.openURL(`https://explorer.solana.com/tx/${receipt.transactionSignature}?cluster=devnet`)}
+            onPress={() =>
+              void Linking.openURL(`https://explorer.solana.com/tx/${receipt.transactionSignature}?cluster=devnet`)
+            }
             selectable
             style={{ color: colors.primary, fontFamily: fonts.mono, fontSize: type.caption }}
           >
@@ -120,8 +120,8 @@ export default function VerifyScreen() {
       <Card>
         <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.body }}>What this proves</Text>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>
-          The wallet holding this address signed exactly this text. The same text was also submitted as a Memo on
-          Solana devnet. Changing a single character would break the local signature check.
+          The wallet holding this address signed exactly this text. The same text was also submitted as a Memo on Solana
+          devnet. Changing a single character would break the local signature check.
         </Text>
         <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.body }}>
           What it does not prove
@@ -136,7 +136,7 @@ export default function VerifyScreen() {
         onPress={() =>
           void Share.share({
             message: buildReceiptText(receipt, check, {
-              attribution: coingeckoAttribution,
+              attribution: `${priceDataAttribution}\n${onChainDataAttribution}`,
               notFinancialAdvice: 'Not financial advice',
             }),
           })

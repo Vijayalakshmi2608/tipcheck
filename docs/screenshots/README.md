@@ -24,16 +24,16 @@ order below.
 
 ## Shot list
 
-| File                    | What has to be visible                                                        |
-| ----------------------- | ----------------------------------------------------------------------------- |
-| `01-home.png`           | Home: paste box, wallet panel, language toggle, CoinGecko attribution footer   |
-| `02-confirm.png`        | A pasted tip parsed on device: mint, claimed change, window, Confirm           |
-| `03-result-match.png`   | Verdict banner, both percentage changes, warning chips, "Not financial advice"  |
-| `04-evidence.png`       | Evidence rows: rule, CoinGecko endpoint, value, timestamp                      |
-| `05-verify.png`         | Verify: a receipt checked, "The wallet signed this exact text"                 |
-| `06-log.png`            | The tip log with two or three saved checks                                     |
-| `07-tamil.png`          | The result or home screen in Tamil, "Data by Coingecko API" still readable      |
-| `08-widget.png`         | The home screen with the TipCheck widget placed, showing a saved check         |
+| File                  | What has to be visible                                                           |
+| --------------------- | -------------------------------------------------------------------------------- |
+| `01-home.png`         | Home: paste box, wallet panel, language toggle, CoinGecko attribution footer     |
+| `02-confirm.png`      | A pasted tip parsed on device: mint, claimed change, window, Confirm             |
+| `03-result-match.png` | Verdict banner, both percentage changes, warning chips, "Not financial advice"   |
+| `04-evidence.png`     | Evidence rows: rule, CoinGecko endpoint, value, timestamp                        |
+| `05-verify.png`       | Verify: a receipt checked, "The wallet signed this exact text"                   |
+| `06-log.png`          | The tip log with two or three saved checks                                       |
+| `07-tamil.png`        | The result or home screen in Tamil, approved provider attribution still readable |
+| `08-widget.png`       | The home screen with the TipCheck widget placed, showing a saved check           |
 
 ## Rules for the submission
 

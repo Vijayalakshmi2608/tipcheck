@@ -62,7 +62,8 @@ export function buildCardText(input: CardTextInput): string {
   lines.push(
     '',
     `${strings.fetched}: ${formatTimestamp(input.fetchedAt)}`,
-    'Data by Coingecko API',
+    'Data provided by Coingecko (https://www.coingecko.com/)',
+    'On-chain data provided by GeckoTerminal (https://www.geckoterminal.com/)',
     'Not financial advice',
   )
   if (input.language !== 'en') lines.push(strings.notFinancialAdvice)

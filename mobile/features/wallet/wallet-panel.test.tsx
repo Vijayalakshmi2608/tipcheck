@@ -1,8 +1,14 @@
-import { fireEvent } from '@testing-library/react-native'
+import { act, fireEvent } from '@testing-library/react-native'
+import { AppState, Text } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders, TEST_ADDRESS } from '@/test/test-utils'
 import { WalletPanel } from '@/features/wallet/wallet-panel'
-import { WalletProvider } from '@/features/wallet/wallet-provider'
+import { useWallet, WalletProvider } from '@/features/wallet/wallet-provider'
+
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  AppState: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
+}))
 
 // `vi.mock` is hoisted, so every shared value lives in a hoisted holder that each
 // test reassigns before rendering.
@@ -51,6 +57,7 @@ vi.mock('@wallet-ui/react-native-kit', async (importOriginal) => ({
 function createWallet() {
   const wallet: any = {
     account: undefined,
+    accounts: [],
     chain: 'solana:devnet',
     connect: vi.fn(async () => {
       wallet.account = { address: TEST_ADDRESS, label: 'Test Wallet' }
@@ -72,6 +79,11 @@ async function renderPanel() {
       <WalletPanel />
     </WalletProvider>,
   )
+}
+
+function WalletStateProbe() {
+  const { connection, sessionEnded } = useWallet()
+  return <Text>{sessionEnded ? 'Wallet session ended. Reconnect.' : (connection?.address ?? 'Disconnected')}</Text>
 }
 
 describe('WalletPanel', () => {
@@ -166,6 +178,56 @@ describe('WalletPanel', () => {
 
       expect(await screen.findByTestId('connect-with-seeker')).toBeTruthy()
       expect(screen.queryByText(/⚠/)).toBeNull()
+    })
+  })
+
+  describe('when the app returns from the background', () => {
+    it('reuses the persisted authorization and keeps the connected address', async () => {
+      let onStateChange: ((state: string) => void) | undefined
+      const listener = vi.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+        onStateChange = handler as (state: string) => void
+        return { remove: vi.fn() }
+      })
+      const screen = await renderWithProviders(
+        <WalletProvider>
+          <WalletPanel />
+          <WalletStateProbe />
+        </WalletProvider>,
+      )
+
+      await fireEvent.press(await screen.findByTestId('connect-with-mwa'))
+      await act(async () => {
+        onStateChange?.('background')
+        onStateChange?.('active')
+      })
+
+      expect(await screen.findByText(TEST_ADDRESS)).toBeTruthy()
+      expect(screen.queryByText('Wallet session ended. Reconnect.')).toBeNull()
+      listener.mockRestore()
+    })
+
+    it('shows a session-ended message when authorization disappeared while backgrounded', async () => {
+      let onStateChange: ((state: string) => void) | undefined
+      const listener = vi.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+        onStateChange = handler as (state: string) => void
+        return { remove: vi.fn() }
+      })
+      const screen = await renderWithProviders(
+        <WalletProvider>
+          <WalletPanel />
+          <WalletStateProbe />
+        </WalletProvider>,
+      )
+
+      await fireEvent.press(await screen.findByTestId('connect-with-mwa'))
+      wallets.current.mwa.account = undefined
+      await act(async () => {
+        onStateChange?.('background')
+        onStateChange?.('active')
+      })
+
+      expect(await screen.findByText('Wallet session ended. Reconnect.')).toBeTruthy()
+      listener.mockRestore()
     })
   })
 })

@@ -48,7 +48,10 @@ export const fonts = {
   tamil: 'NotoSansTamil_400Regular',
 } as const
 
-/** Every screen that shows CoinGecko data has to say so. */
-export const coingeckoAttribution = 'Data by Coingecko API'
+/** Approved attribution for price data returned by CoinGecko. */
+export const priceDataAttribution = 'Data provided by Coingecko (https://www.coingecko.com/)'
+
+/** Approved attribution for on-chain data returned by GeckoTerminal. */
+export const onChainDataAttribution = 'On-chain data provided by GeckoTerminal (https://www.geckoterminal.com/)'
 
 export const notFinancialAdvice = 'Not financial advice'

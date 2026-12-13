@@ -30,12 +30,7 @@ const TipCheckWidget = (props: TipCheckWidgetProps) => {
         TIPCHECK
       </Text>
       {props.hasData ? (
-        <Text
-          color="#F2F5F7"
-          maxLines={1}
-          overflow="ellipsis"
-          style={{ fontSize: 20, fontWeight: 'bold' }}
-        >
+        <Text color="#F2F5F7" maxLines={1} overflow="ellipsis" style={{ fontSize: 20, fontWeight: 'bold' }}>
           {props.symbol}
         </Text>
       ) : (
@@ -44,12 +39,7 @@ const TipCheckWidget = (props: TipCheckWidgetProps) => {
         </Text>
       )}
       {props.hasData ? (
-        <Text
-          color={props.verdictColor}
-          maxLines={1}
-          overflow="ellipsis"
-          style={{ fontSize: 13, fontWeight: 'bold' }}
-        >
+        <Text color={props.verdictColor} maxLines={1} overflow="ellipsis" style={{ fontSize: 13, fontWeight: 'bold' }}>
           {props.verdict}
         </Text>
       ) : null}
@@ -69,7 +59,7 @@ const TipCheckWidget = (props: TipCheckWidgetProps) => {
         </Text>
       ) : null}
       <Text color="#9AA8B6" maxLines={1} style={{ fontSize: 9 }}>
-        Data by Coingecko API
+        On-chain data provided by GeckoTerminal (https://www.geckoterminal.com/)
       </Text>
       <Text color="#9AA8B6" maxLines={1} style={{ fontSize: 9 }}>
         Not financial advice

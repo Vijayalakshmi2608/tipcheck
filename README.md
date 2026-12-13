@@ -22,7 +22,7 @@ The development build needs an Android device or emulator. The app can check pub
 
 The app can use the optional `EXPO_PUBLIC_API_BASE_URL` public configuration to call the separate Vercel project in `api-proxy/` first. That project calls CoinGecko Pro at `https://pro-api.coingecko.com/api/v3` with `x-cg-pro-api-key` from Vercel's encrypted `COINGECKO_API_KEY` environment variable. The key never enters this repository, GitHub Actions variables, mobile source, or the APK. If the proxy is absent, fails, or returns 429, the phone falls back to CoinGecko's keyless [GeckoTerminal Onchain API](https://api.geckoterminal.com/api/v2).
 
-The proxy allowlists only token, token info, pools, OHLCV, top-holder, and simple-price routes, returns JSON for 429/upstream failures, and caches successful responses for 60 seconds per serverless instance. The mobile client shares its request cache across screens, keeps each mint's report fresh for five minutes, and shows a retry countdown when both sources rate-limit. Screens that show market data and the share card retain the exact attribution **Data by Coingecko API**.
+The proxy allowlists only token, token info, pools, OHLCV, top-holder, and simple-price routes, returns JSON for 429/upstream failures, and caches successful responses for 60 seconds per serverless instance. The mobile client shares its request cache across screens, keeps each mint's report fresh for five minutes, and shows a retry countdown when both sources rate-limit. Price data is labelled **Data provided by Coingecko** ([coingecko.com](https://www.coingecko.com/)); token, pool, OHLCV, and holder data is labelled **On-chain data provided by GeckoTerminal** ([geckoterminal.com](https://www.geckoterminal.com/)).
 
 The app uses these public endpoints:
 
@@ -59,7 +59,7 @@ A receipt contains the token address, claim, public CoinGecko measurement, verdi
 TipCheck v1 | mint=<address> | sym=<symbol> | claim=+40.0%/24h | cg=+12.4% | verdict=mismatch | at=<CoinGecko fetch time>
 ```
 
-The share card includes the verdict, both changes, warnings, fetch time, **Data by Coingecko API**, and **Not financial advice**. Tamil (`தமிழ்`) covers the home screen, verdicts, share card, log, and receipt while the required attribution remains exact. The device-only tip log stores the verdict, changes, warnings, timestamp, and signed receipt. The Android widget shows the newest saved check with its notices and attribution.
+The share card includes the verdict, both changes, warnings, fetch time, **Data provided by Coingecko** ([coingecko.com](https://www.coingecko.com/)), **On-chain data provided by GeckoTerminal** ([geckoterminal.com](https://www.geckoterminal.com/)), and **Not financial advice**. Tamil (`தமிழ்`) covers the home screen, verdicts, share card, log, and receipt while the provider attributions remain in English. The device-only tip log stores the verdict, changes, warnings, timestamp, and signed receipt. The Android widget shows the newest saved check with its notices and on-chain attribution.
 
 ## Fake Wallet end-to-end test
 

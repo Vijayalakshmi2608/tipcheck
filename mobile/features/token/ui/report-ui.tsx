@@ -4,10 +4,11 @@ import { AppButton, Card } from '@/components/app-button'
 import type { EvidenceRow, Flag, TokenReport, Verdict } from '@/features/token/report'
 import { formatPct, formatTimestamp, formatUsd, shortAddress } from '@/features/token/format'
 import {
-  coingeckoAttribution,
   colors,
   fonts,
   notFinancialAdvice,
+  onChainDataAttribution,
+  priceDataAttribution,
   radius,
   space,
   touchTarget,
@@ -150,7 +151,10 @@ export function Attribution({ fetchedAt, disclaimer }: { fetchedAt?: string; dis
   return (
     <View style={{ gap: space(0.5), paddingTop: space(1) }}>
       <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-        {coingeckoAttribution}
+        {priceDataAttribution}
+      </Text>
+      <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+        {onChainDataAttribution}
       </Text>
       {fetchedAt ? (
         <Text style={{ color: colors.muted, fontFamily: fonts.mono, fontSize: type.caption }}>

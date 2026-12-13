@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
-import { Text } from 'react-native'
+import { Text, View } from 'react-native'
 import { AppButton } from '@/components/app-button'
 import { Screen } from '@/components/screen'
 import { CLAIM_WINDOWS, claimFromParams } from '@/features/claim/claim'
@@ -26,7 +26,8 @@ import {
   TokenHeading,
   VerdictBanner,
 } from '@/features/token/ui/report-ui'
-import { colors, fonts, type } from '@/constants/theme'
+import { colors, fonts, space, type } from '@/constants/theme'
+import { shortAddress } from '@/features/token/format'
 
 export default function ResultScreen() {
   const params = useLocalSearchParams<{ claimPct?: string; mint?: string; ticker?: string; window?: string }>()
@@ -36,7 +37,7 @@ export default function ResultScreen() {
   const claim = useMemo(() => claimFromParams(claimPctParam, windowParam), [claimPctParam, windowParam])
   const tipTicker = typeof params.ticker === 'string' ? params.ticker.trim() : ''
   const query = useTokenReport(isMint(mint) ? mint : undefined, claim)
-  const { connection, sendMemo, signMessage } = useWallet()
+  const { connect, connection, disconnect, sendMemo, sessionEnded, signMessage } = useWallet()
   const { language, t } = useLanguage()
   const log = useTipLog()
   const [signing, setSigning] = useState(false)
@@ -198,11 +199,7 @@ export default function ResultScreen() {
           testID="sign-check"
           title={signing ? 'Waiting for wallet…' : t('signCheck')}
         />
-      ) : (
-        <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-          {t('connectToSign')}
-        </Text>
-      )}
+      ) : null}
 
       {saved?.receipt ? (
         <AppButton
@@ -217,11 +214,31 @@ export default function ResultScreen() {
         <Text style={{ color: colors.mismatch, fontFamily: fonts.body, fontSize: type.caption }}>✕ {signError}</Text>
       ) : null}
 
-      <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-        {connection
-          ? `Wallet connected: ${connection.source === 'seeker' ? 'Seeker Connect' : 'Mobile Wallet Adapter'}.`
-          : 'No wallet connected. This check works without one.'}
-      </Text>
+      <View style={{ gap: space(0.5) }} testID="result-wallet-status">
+        {connection ? (
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: space(1) }}>
+            <Text style={{ color: colors.muted, flex: 1, fontFamily: fonts.body, fontSize: type.caption }}>
+              Wallet connected: {shortAddress(connection.address)}
+            </Text>
+            <AppButton
+              onPress={() => void disconnect()}
+              testID="result-disconnect"
+              title="Disconnect"
+              variant="secondary"
+            />
+          </View>
+        ) : (
+          <AppButton onPress={() => void connect()} testID="result-connect" title="Connect" variant="secondary" />
+        )}
+        {sessionEnded ? (
+          <Text style={{ color: colors.unknown, fontFamily: fonts.body, fontSize: type.caption }}>
+            Wallet session ended. Reconnect.
+          </Text>
+        ) : null}
+        <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+          Checks work without a wallet.
+        </Text>
+      </View>
 
       <Attribution disclaimer={t('notFinancialAdvice')} fetchedAt={report.fetchedAt} />
     </Screen>

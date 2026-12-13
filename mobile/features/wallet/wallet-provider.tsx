@@ -2,7 +2,8 @@ import { getAddMemoInstruction } from '@solana-program/memo'
 import { getBase58Decoder } from '@solana/kit'
 import { SeekerConnect, SeekerConnectError, WalletAvailability } from '@solana-mobile/seeker-connect-react-native'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { createContext, PropsWithChildren, useContext, useEffect, useState } from 'react'
+import { AppState } from 'react-native'
+import { createContext, PropsWithChildren, useContext, useEffect, useRef, useState } from 'react'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { AppConfig } from '@/constants/app-config'
 
@@ -25,7 +26,9 @@ export interface WalletContextValue {
   /** What a Seeker Connect press would reach on this device. */
   availability: WalletAvailability | 'checking'
   connecting: WalletSource | null
+  sessionEnded: boolean
   error?: string
+  connect: () => Promise<void>
   connectWithSeeker: () => Promise<void>
   connectWithMobileWallet: () => Promise<void>
   disconnect: () => Promise<void>
@@ -76,6 +79,8 @@ export function WalletProvider({ children }: PropsWithChildren) {
   const [availability, setAvailability] = useState<WalletAvailability | 'checking'>('checking')
   const [connecting, setConnecting] = useState<WalletSource | null>(null)
   const [error, setError] = useState<string | undefined>()
+  const [sessionEnded, setSessionEnded] = useState(false)
+  const wasBackgrounded = useRef(false)
   // The connection is held here rather than derived from the two providers on
   // every render: a connect() that just succeeded must show its account even
   // before the provider it came from happens to re-render.
@@ -94,6 +99,40 @@ export function WalletProvider({ children }: PropsWithChildren) {
       })
     }
   }, [connection, mobileWallet.account, seeker.account])
+
+  // Mobile Wallet Adapter's default wallet-kit cache persists authorization in
+  // AsyncStorage. On foreground, the hook rehydrates that cache; if the wallet
+  // removed the authorization while TipCheck was backgrounded, make that state
+  // explicit instead of presenting a stale connected address.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background' || state === 'inactive') {
+        wasBackgrounded.current = true
+        return
+      }
+      if (state !== 'active' || !wasBackgrounded.current) return
+      wasBackgrounded.current = false
+
+      if (mobileWallet.account) {
+        setConnection({
+          address: mobileWallet.account.address,
+          label: mobileWallet.account.label ?? 'Mobile wallet',
+          source: 'mwa',
+        })
+        setSessionEnded(false)
+      } else if (connection?.source === 'mwa' && mobileWallet.accounts !== null) {
+        setConnection(undefined)
+        setSessionEnded(true)
+      } else if (seeker.account) {
+        setConnection({ address: seeker.account.address, label: seeker.account.label, source: 'seeker' })
+        setSessionEnded(false)
+      } else if (connection?.source === 'seeker') {
+        setConnection(undefined)
+        setSessionEnded(true)
+      }
+    })
+    return () => subscription.remove()
+  }, [connection, mobileWallet.account, mobileWallet.accounts, seeker.account])
 
   // Ask which wallet this phone would reach. This launches nothing.
   useEffect(() => {
@@ -115,6 +154,7 @@ export function WalletProvider({ children }: PropsWithChildren) {
 
   async function connectWithSeeker() {
     setError(undefined)
+    setSessionEnded(false)
     setConnecting('seeker')
     try {
       const account = await seeker.connect()
@@ -128,6 +168,7 @@ export function WalletProvider({ children }: PropsWithChildren) {
 
   async function connectWithMobileWallet() {
     setError(undefined)
+    setSessionEnded(false)
     setConnecting('mwa')
     try {
       const account = await mobileWallet.connect()
@@ -153,7 +194,13 @@ export function WalletProvider({ children }: PropsWithChildren) {
       setError(describeError(caught))
     } finally {
       setConnection(undefined)
+      setSessionEnded(false)
     }
+  }
+
+  async function connect() {
+    if (availability === 'certified') return connectWithSeeker()
+    return connectWithMobileWallet()
   }
 
   async function signMessage(message: string): Promise<SignedProof> {
@@ -174,21 +221,21 @@ export function WalletProvider({ children }: PropsWithChildren) {
 
   async function signProof(): Promise<SignedProof> {
     if (!connection) throw new Error('Connect a wallet first')
-    return signMessage(
-      `TipCheck wallet check\nAddress: ${connection.address}\nIssued: ${new Date().toISOString()}`,
-    )
+    return signMessage(`TipCheck wallet check\nAddress: ${connection.address}\nIssued: ${new Date().toISOString()}`)
   }
 
   return (
     <WalletContext.Provider
       value={{
         availability,
+        connect,
         connectWithMobileWallet,
         connectWithSeeker,
         connecting,
         connection,
         disconnect,
         error,
+        sessionEnded,
         sendMemo,
         signMessage,
         signProof,
