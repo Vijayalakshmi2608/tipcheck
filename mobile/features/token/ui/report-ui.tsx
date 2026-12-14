@@ -80,7 +80,7 @@ export function FlagsList({ flags }: { flags: Flag[] }) {
           testID={`flag-${flag.id}`}
         >
           <Text style={{ color: colors.unknown, fontFamily: fonts.heading, fontSize: type.body }}>⚠</Text>
-          <View style={{ flex: 1, gap: space(0.5) }}>
+          <View style={{ flex: 1, gap: space(0.5), minWidth: 0 }}>
             <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.body }}>{flag.label}</Text>
             <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>{flag.detail}</Text>
           </View>
@@ -109,9 +109,22 @@ export function NumberRow({ label, onPress, value }: { label: string; value: str
         paddingVertical: space(1),
       })}
     >
-      <Text style={{ color: colors.muted, flex: 1, fontFamily: fonts.body, fontSize: type.body }}>{label}</Text>
-      <Text style={{ color: colors.text, fontFamily: fonts.mono, fontSize: type.body }}>{value}</Text>
-      <Text style={{ color: colors.primary, fontFamily: fonts.body, fontSize: type.caption }}>Evidence ›</Text>
+      <Text
+        style={{
+          color: colors.muted,
+          flex: 1,
+          flexShrink: 1,
+          fontFamily: fonts.body,
+          fontSize: type.body,
+          minWidth: 0,
+        }}
+      >
+        {label}
+      </Text>
+      <Text style={{ color: colors.text, flexShrink: 1, fontFamily: fonts.mono, fontSize: type.body }}>{value}</Text>
+      <Text style={{ color: colors.primary, flexShrink: 0, fontFamily: fonts.body, fontSize: type.caption }}>
+        Evidence ›
+      </Text>
     </Pressable>
   )
 }
@@ -240,8 +253,21 @@ export function EvidenceRowView({ row, focus }: { row: EvidenceRow; focus?: bool
       testID={`evidence-${row.id}`}
     >
       <View style={{ flexDirection: 'row', gap: space(1) }}>
-        <Text style={{ color: colors.muted, flex: 1, fontFamily: fonts.body, fontSize: type.body }}>{row.label}</Text>
-        <Text style={{ color: colors.text, fontFamily: fonts.mono, fontSize: type.body }}>{row.value}</Text>
+        <Text
+          style={{
+            color: colors.muted,
+            flex: 1,
+            flexShrink: 1,
+            fontFamily: fonts.body,
+            fontSize: type.body,
+            minWidth: 0,
+          }}
+        >
+          {row.label}
+        </Text>
+        <Text style={{ color: colors.text, flexShrink: 1, fontFamily: fonts.mono, fontSize: type.body }}>
+          {row.value}
+        </Text>
       </View>
       <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.caption }}>Rule: {row.rule}</Text>
       <Text style={{ color: colors.primary, fontFamily: fonts.mono, fontSize: type.caption }}>{row.endpoint}</Text>

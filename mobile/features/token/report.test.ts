@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTokenReport, changeOverDays, NO_CLAIM_VERDICT, THRESHOLDS } from './report'
+import { buildTokenReport, changeOverDays, NO_CLAIM_VERDICT, parseAuthority, THRESHOLDS } from './report'
 import type {
   OhlcvResponse,
   TokenDataResponse,
@@ -12,13 +12,26 @@ const MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const NOW = Date.parse('2026-12-06T12:00:00.000Z')
 
 const sources = {
-  info: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/networks/solana/tokens/${MINT}/info` },
+  info: {
+    fetchedAt: '2026-12-06T11:59:00.000Z',
+    source: 'public' as const,
+    upstream: `/networks/solana/tokens/${MINT}/info`,
+  },
   ohlcv: {
     fetchedAt: '2026-12-06T11:59:00.000Z',
+    source: 'public' as const,
     upstream: '/networks/solana/pools/PoolAddress111111111111111111111111111111/ohlcv/day?limit=1000',
   },
-  pools: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/networks/solana/tokens/${MINT}/pools` },
-  token: { fetchedAt: '2026-12-06T11:59:00.000Z', upstream: `/networks/solana/tokens/${MINT}` },
+  pools: {
+    fetchedAt: '2026-12-06T11:59:00.000Z',
+    source: 'public' as const,
+    upstream: `/networks/solana/tokens/${MINT}/pools`,
+  },
+  token: {
+    fetchedAt: '2026-12-06T11:59:00.000Z',
+    source: 'public' as const,
+    upstream: `/networks/solana/tokens/${MINT}`,
+  },
 }
 
 function tokenData(overrides: Partial<TokenDataResponse['data']['attributes']> = {}): TokenDataResponse {
@@ -156,7 +169,7 @@ describe('buildTokenReport', () => {
     const report = build({ topHolders: { data: { attributes: { holders: [{ address }] } } } })
 
     expect(report.topHolderAddresses).toEqual([address])
-    expect(report.missing).not.toContain('top holder addresses (Cannot verify on the public API)')
+    expect(report.missing).not.toContain('top holder addresses (Cannot verify)')
     expect(report.evidence.find((row) => row.id === 'top_holders')?.value).toBe('1 addresses')
   })
 
@@ -220,12 +233,7 @@ describe('buildTokenReport', () => {
       info: info({ holders: undefined }),
     })
 
-    expect(report.missing).toEqual([
-      'top holder addresses (Cannot verify on the public API)',
-      'holder concentration',
-      'price history',
-      'Hype Replay history',
-    ])
+    expect(report.missing).toEqual(['top holder addresses (Cannot verify)', 'holder concentration', 'price history'])
     expect(report.evidence.find((row) => row.id === 'top10')).toBeUndefined()
   })
 
@@ -234,7 +242,41 @@ describe('buildTokenReport', () => {
     expect(report.top10Pct).toBe(65)
     expect(report.evidence.find((row) => row.id === 'top10')?.label).toBe('Top 10 holder concentration')
     expect(report.flags.find((flag) => flag.id === 'holder_concentration')).toBeDefined()
-    expect(report.missing).toContain('top holder addresses (Cannot verify on the public API)')
+    expect(report.missing).toContain('top holder addresses (Cannot verify)')
+  })
+
+  it('parses explicit revoked and retained authority values', () => {
+    const report = build({
+      info: info({ mint_authority: 'no', freeze_authority: 'MintAuthority111111111111111111111111111111' }),
+    })
+
+    expect(report.security.mintAuthority).toBe('revoked')
+    expect(report.security.freezeAuthority).toBe('retained')
+    expect(report.evidence.find((row) => row.id === 'authorities')?.value).toBe('Mint: revoked · Freeze: retained')
+  })
+
+  it('does not turn missing or unknown authority fields into retained values', () => {
+    const report = build({ info: info({ mint_authority: undefined, freeze_authority: 'unknown' }) })
+
+    expect(report.security.mintAuthority).toBe('unknown')
+    expect(report.security.freezeAuthority).toBe('unknown')
+    expect(report.evidence.find((row) => row.id === 'authorities')?.value).toBe(
+      'Mint: Cannot verify · Freeze: Cannot verify',
+    )
+    expect(report.missing).toContain('mint/freeze authority (Cannot verify)')
+  })
+
+  it('supports Token-2022 responses without guessing absent authority fields', () => {
+    const token2022Info = info({
+      mint_authority: null,
+      freeze_authority: 'none',
+      gt_score_details: { info: 80 },
+    })
+    const report = build({ info: token2022Info })
+
+    expect(parseAuthority(token2022Info.data.attributes.mint_authority)).toBe('revoked')
+    expect(report.security.freezeAuthority).toBe('revoked')
+    expect(report.evidence.find((row) => row.id === 'authorities')?.value).toBe('Mint: revoked · Freeze: revoked')
   })
 
   it('checks a claim against the closes over the window it names', () => {

@@ -241,6 +241,14 @@ export default function ResultScreen() {
       </View>
 
       <Attribution disclaimer={t('notFinancialAdvice')} fetchedAt={report.fetchedAt} />
+      <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+        Data source used:{' '}
+        {report.dataSource === 'proxy'
+          ? 'Proxy'
+          : report.dataSource === 'public'
+            ? 'Public API fallback'
+            : 'Mixed proxy and public fallback'}
+      </Text>
     </Screen>
   )
 }

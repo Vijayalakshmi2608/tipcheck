@@ -178,6 +178,8 @@ export default function HomeScreen() {
 
       <WalletPanel />
 
+      <AppButton onPress={() => router.push('/about')} title="Settings · About" variant="secondary" />
+
       <View style={{ gap: space(0.5), paddingTop: space(1) }}>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
           {onChainDataAttribution}

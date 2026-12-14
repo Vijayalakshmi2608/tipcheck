@@ -48,6 +48,7 @@ export default function RootLayout() {
           <Stack.Screen name="card" options={{ title: 'Share card' }} />
           <Stack.Screen name="log" options={{ title: 'Tip log' }} />
           <Stack.Screen name="verify" options={{ title: 'Verify' }} />
+          <Stack.Screen name="about" options={{ title: 'Settings · About' }} />
         </Stack>
         <StatusBar style="light" />
       </AppProviders>

@@ -31,7 +31,10 @@ export function useTokenReport(mint: string | undefined, claim?: Claim) {
         getJson<TokenInfoResponse>(tokenPaths.info(mint), requestOptions),
         getJson<TokenPoolsResponse>(tokenPaths.pools(mint), requestOptions),
         proxyBaseUrl()
-          ? getJson<TopHoldersResponse>(tokenPaths.topHolders(mint), requestOptions)
+          ? getJson<TopHoldersResponse>(tokenPaths.topHolders(mint), {
+              ...requestOptions,
+              baseUrl: proxyBaseUrl(),
+            })
           : Promise.resolve(undefined),
       ])
 

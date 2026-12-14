@@ -25,6 +25,7 @@ describe('getJson', () => {
     )
     expect(result.data).toEqual({ data: { ok: true } })
     expect(result.upstream).toBe('/networks/solana/tokens/abc/info')
+    expect(result.source).toBe('public')
   })
 
   it('serves the same URL from the client cache for 60 seconds', async () => {

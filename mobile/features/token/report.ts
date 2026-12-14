@@ -15,6 +15,7 @@ import type {
   TopHoldersResponse,
 } from './types'
 import { calculateHypeReplay, type HypeReplay } from './hype-replay'
+import type { ApiSource } from './api-client'
 
 /**
  * The thresholds that turn a number into a warning. They are named constants
@@ -61,6 +62,7 @@ export const NO_CLAIM_VERDICT: Verdict = {
 export interface ReportSource {
   upstream: string
   fetchedAt: string
+  source: ApiSource
 }
 
 export interface ReportSources {
@@ -99,8 +101,8 @@ export interface TokenReport {
   security: {
     gtScore?: number
     honeypot?: boolean | 'unknown'
-    mintAuthority?: string | null
-    freezeAuthority?: string | null
+    mintAuthority: AuthorityStatus
+    freezeAuthority: AuthorityStatus
   }
   flags: Flag[]
   evidence: EvidenceRow[]
@@ -115,6 +117,8 @@ export interface TokenReport {
   hypeReplay?: HypeReplay
   /** USD value of one INR from the keyless public simple-price bridge. */
   usdPerInr?: number
+  /** The source that supplied the report's successful data. */
+  dataSource: ApiSource | 'mixed'
 }
 
 export interface BuildReportInput {
@@ -131,6 +135,24 @@ export interface BuildReportInput {
   topHolders?: TopHoldersResponse
   claim?: Claim
   sources: ReportSources
+}
+
+export type AuthorityStatus = 'retained' | 'revoked' | 'unknown'
+
+/** CoinGecko uses both addresses and explicit `no` values for authorities. */
+export function parseAuthority(value: unknown): AuthorityStatus {
+  if (value === null) return 'revoked'
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase()
+    if (normalized === '' || normalized === 'unknown') return 'unknown'
+    if (normalized === 'no' || normalized === 'none' || normalized === 'null') return 'revoked'
+    return 'retained'
+  }
+  return 'unknown'
+}
+
+function authorityLabel(status: AuthorityStatus): string {
+  return status === 'unknown' ? 'Cannot verify' : status
 }
 
 function round(value: number, places = 1): number {
@@ -207,10 +229,10 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   )
 
   const security = {
-    freezeAuthority: infoAttributes?.freeze_authority,
+    freezeAuthority: parseAuthority(infoAttributes?.freeze_authority),
     gtScore: infoAttributes?.gt_score,
     honeypot: infoAttributes?.is_honeypot,
-    mintAuthority: infoAttributes?.mint_authority,
+    mintAuthority: parseAuthority(infoAttributes?.mint_authority),
   }
 
   const flags: Flag[] = []
@@ -380,8 +402,8 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     'Mint & freeze authority',
     infoAttributes === undefined
       ? undefined
-      : `${security.mintAuthority ? 'Mint: retained' : 'Mint: revoked'} · ${security.freezeAuthority ? 'Freeze: retained' : 'Freeze: revoked'}`,
-    'mint_authority and freeze_authority from the token info endpoint. A retained authority means someone can still mint or freeze.',
+      : `Mint: ${authorityLabel(security.mintAuthority)} · Freeze: ${authorityLabel(security.freezeAuthority)}`,
+    'mint_authority and freeze_authority from the token info endpoint. An address means retained; explicit no, none, or null means revoked; missing or unknown values cannot be verified.',
     input.sources.info,
     `/networks/solana/tokens/${input.mint}/info`,
   )
@@ -389,12 +411,19 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   const missing: string[] = []
   if (!input.token) missing.push('token data')
   if (!input.pools || (input.pools.data?.length ?? 0) === 0) missing.push('pools')
-  if (!topHolderAddresses?.length) missing.push('top holder addresses (Cannot verify on the public API)')
+  if (!topHolderAddresses?.length) missing.push('top holder addresses (Cannot verify)')
   if (!infoAttributes?.holders?.distribution_percentage?.top_10) missing.push('holder concentration')
+  if (security.mintAuthority === 'unknown' || security.freezeAuthority === 'unknown') {
+    missing.push('mint/freeze authority (Cannot verify)')
+  }
   if (!input.ohlcv || change7dPct === undefined) missing.push('price history')
   if (!input.info) missing.push('token info')
   if (input.claim && claimActualPct === undefined) missing.push('price history for the claimed window')
-  if (hypeReplay === undefined) missing.push('Hype Replay history')
+
+  const successfulSources = Object.values(input.sources)
+    .filter((source): source is ReportSource => Boolean(source))
+    .map((source) => source.source)
+  const sourceSet = new Set(successfulSources)
 
   return {
     change24hPct: poolChange24hPct,
@@ -430,5 +459,6 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     usdPerInr: input.usdPerInr,
     verdict: input.claim ? buildClaimVerdict(input.claim, claimActualPct) : NO_CLAIM_VERDICT,
     volume24hUsd,
+    dataSource: sourceSet.size === 1 ? (successfulSources[0] ?? 'public') : 'mixed',
   }
 }

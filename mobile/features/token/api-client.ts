@@ -26,10 +26,14 @@ export class ApiError extends Error {
   }
 }
 
+export type ApiSource = 'proxy' | 'public'
+
 export interface ApiResponse<T> {
   data: T
   /** The proxy or public CoinGecko path used for this response. */
   upstream: string
+  /** Which configured data source answered this request. */
+  source: ApiSource
   /** Client fetch time; upstream timestamp headers are not required. */
   fetchedAt: string
 }
@@ -79,6 +83,7 @@ export async function getJson<T>(path: string, options: RequestOptions = {}): Pr
 
 async function getJsonAtBase<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
   const baseUrl = options.baseUrl ?? GECKO_TERMINAL_BASE_URL
+  const source: ApiSource = configuredProxyBaseUrl && baseUrl === configuredProxyBaseUrl ? 'proxy' : 'public'
   const now = options.now ?? Date.now
   const fetcher = options.fetcher ?? fetch
   const sleep = options.sleep ?? defaultSleep
@@ -92,7 +97,7 @@ async function getJsonAtBase<T>(path: string, options: RequestOptions = {}): Pro
   const existing = inFlight.get(url)
   if (existing) return await abortable(existing as Promise<ApiResponse<T>>, options.signal)
 
-  const request = fetchAndCache<T>(url, path, fetcher, now, sleep, cacheTtlMs)
+  const request = fetchAndCache<T>(url, path, source, fetcher, now, sleep, cacheTtlMs)
   inFlight.set(url, request as Promise<ApiResponse<unknown>>)
   try {
     return await abortable(request, options.signal)
@@ -121,6 +126,7 @@ async function abortable<T>(request: Promise<T>, signal: AbortSignal | undefined
 async function fetchAndCache<T>(
   url: string,
   path: string,
+  source: ApiSource,
   fetcher: typeof fetch,
   now: () => number,
   sleep: (milliseconds: number) => Promise<void>,
@@ -169,6 +175,7 @@ async function fetchAndCache<T>(
   const result: ApiResponse<T> = {
     data: (await response.json()) as T,
     fetchedAt: new Date(now()).toISOString(),
+    source,
     upstream: path,
   }
   cache.set(url, { expiresAt: now() + cacheTtlMs, response: result })

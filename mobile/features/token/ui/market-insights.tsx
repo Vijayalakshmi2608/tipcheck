@@ -61,7 +61,7 @@ export const HypeReplayCard = memo(function HypeReplayCard({
           {strings.hypeReplay}
         </Text>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-          Open to load the main-pool OHLCV replay.
+          {strings.notLoadedYet}. Open to load the main-pool OHLCV replay.
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -184,7 +184,7 @@ export const RupeeExitCard = memo(function RupeeExitCard({
           {strings.rupeeExitTest}
         </Text>
         <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-          Open to fetch the public INR conversion.
+          {strings.notLoadedYet}. Open to fetch the public INR conversion.
         </Text>
         <Pressable
           accessibilityRole="button"

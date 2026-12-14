@@ -59,6 +59,7 @@ export interface Strings {
   estimateNotGuarantee: string
   enterUsd: string
   cannotVerify: string
+  notLoadedYet: string
 }
 
 export const STRINGS: Record<Language, Strings> = {
@@ -83,6 +84,7 @@ export const STRINGS: Record<Language, Strings> = {
     estimateNotGuarantee: 'Estimate, not a guarantee',
     enterUsd: 'Enter USD amount if INR conversion is unavailable',
     cannotVerify: 'Cannot verify',
+    notLoadedYet: 'Not loaded yet',
     logEmpty: 'No checks saved yet. A check is saved here on this phone when it finishes.',
     notFinancialAdvice: 'Not financial advice',
     numbers: 'Numbers',
@@ -127,6 +129,7 @@ export const STRINGS: Record<Language, Strings> = {
     estimateNotGuarantee: 'மதிப்பீடு மட்டுமே; உத்தரவாதம் அல்ல',
     enterUsd: 'INR மாற்றம் கிடைக்காவிட்டால் USD தொகையை உள்ளிடவும்',
     cannotVerify: 'சரிபார்க்க முடியவில்லை',
+    notLoadedYet: 'இன்னும் ஏற்றப்படவில்லை',
     logEmpty: 'இதுவரை எந்தச் சரிபார்ப்பும் சேமிக்கப்படவில்லை. சரிபார்ப்பு முடிந்ததும் அது இந்த மொபைலில் சேமிக்கப்படும்.',
     notFinancialAdvice: 'இது நிதி ஆலோசனை அல்ல',
     numbers: 'எண்கள்',
