@@ -27,6 +27,11 @@ const sources = {
     source: 'public' as const,
     upstream: `/networks/solana/tokens/${MINT}/pools`,
   },
+  topHolders: {
+    fetchedAt: '2026-12-06T11:59:00.000Z',
+    source: 'proxy' as const,
+    upstream: `/networks/solana/tokens/${MINT}/top_holders`,
+  },
   token: {
     fetchedAt: '2026-12-06T11:59:00.000Z',
     source: 'public' as const,
@@ -169,8 +174,29 @@ describe('buildTokenReport', () => {
     const report = build({ topHolders: { data: { attributes: { holders: [{ address }] } } } })
 
     expect(report.topHolderAddresses).toEqual([address])
-    expect(report.missing).not.toContain('top holder addresses (Cannot verify)')
+    expect(report.missing).not.toContain('top holder addresses')
     expect(report.evidence.find((row) => row.id === 'top_holders')?.value).toBe('1 addresses')
+  })
+
+  it('computes top-holder concentration from percentages returned by the proxy', () => {
+    const report = build({
+      topHolders: {
+        data: {
+          attributes: {
+            holders: [
+              { address: 'Holder111111111111111111111111111111111111', percentage: '32.5' },
+              { address: 'Holder222222222222222222222222222222222222', percentage: '20' },
+            ],
+          },
+        },
+      },
+    })
+
+    expect(report.top10Pct).toBe(52.5)
+    expect(report.evidence.find((row) => row.id === 'top10')?.value).toBe('52.5%')
+    expect(report.evidence.find((row) => row.id === 'top10')?.endpoint).toBe(
+      `/networks/solana/tokens/${MINT}/top_holders`,
+    )
   })
 
   it('raises the documented flags with the value and the rule attached', () => {
@@ -233,7 +259,7 @@ describe('buildTokenReport', () => {
       info: info({ holders: undefined }),
     })
 
-    expect(report.missing).toEqual(['top holder addresses (Cannot verify)', 'holder concentration', 'price history'])
+    expect(report.missing).toEqual(['top holder addresses', 'holder concentration', 'price history'])
     expect(report.evidence.find((row) => row.id === 'top10')).toBeUndefined()
   })
 
@@ -242,7 +268,7 @@ describe('buildTokenReport', () => {
     expect(report.top10Pct).toBe(65)
     expect(report.evidence.find((row) => row.id === 'top10')?.label).toBe('Top 10 holder concentration')
     expect(report.flags.find((flag) => flag.id === 'holder_concentration')).toBeDefined()
-    expect(report.missing).toContain('top holder addresses (Cannot verify)')
+    expect(report.missing).toContain('top holder addresses')
   })
 
   it('parses explicit revoked and retained authority values', () => {

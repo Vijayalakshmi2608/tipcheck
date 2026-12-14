@@ -161,6 +161,15 @@ export default function ResultScreen() {
         <MissingNotice missing={report.missing} />
       </Section>
 
+      {!report.claim ? (
+        <AppButton
+          onPress={() => router.push({ params: { focus: 'tip' }, pathname: '/' })}
+          testID="open-tip-box"
+          title="Paste a tip to check its claim"
+          variant="secondary"
+        />
+      ) : null}
+
       <HypeReplayCard
         language={language}
         poolAddress={report.pool?.address}

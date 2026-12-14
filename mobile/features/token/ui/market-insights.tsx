@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { memo, useMemo, useState } from 'react'
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { Linking, Pressable, Text, TextInput, View } from 'react-native'
 import {
   colors,
   fonts,
@@ -26,6 +26,24 @@ const CARD_STYLE = {
   gap: space(1),
   padding: space(2),
 } as const
+
+function clockLabel(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', hour12: false, minute: '2-digit' })
+}
+
+function GeckoTerminalCredit() {
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => void Linking.openURL('https://www.geckoterminal.com/')}
+      style={{ minHeight: touchTarget, justifyContent: 'center' }}
+    >
+      <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
+        On-chain data provided by GeckoTerminal
+      </Text>
+    </Pressable>
+  )
+}
 
 export const HypeReplayCard = memo(function HypeReplayCard({
   language,
@@ -129,15 +147,13 @@ export const HypeReplayCard = memo(function HypeReplayCard({
           {strings.timeSincePeak}: {formatAge(shown.hoursSincePeak)} ago
         </Text>
         <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.body }}>
-          {strings.currentPrice}: {formatUsd(shown.currentPrice)}
+          {strings.currentPrice} (latest hourly close {clockLabel(shown.currentAt)}): {formatUsd(shown.currentPrice)}
         </Text>
         <Text style={{ color: colors.text, fontFamily: fonts.body, fontSize: type.body }}>
           {strings.dropFromPeak}: {formatPct(-shown.dropPct)}
         </Text>
       </View>
-      <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.caption }}>
-        {onChainDataAttribution}
-      </Text>
+      <GeckoTerminalCredit />
     </View>
   )
 })

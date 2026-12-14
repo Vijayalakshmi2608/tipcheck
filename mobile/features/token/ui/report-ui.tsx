@@ -98,31 +98,19 @@ export function NumberRow({ label, onPress, value }: { label: string; value: str
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => ({
-        alignItems: 'center',
         borderBottomColor: colors.border,
         borderBottomWidth: 1,
-        flexDirection: 'row',
-        flexWrap: 'wrap',
         gap: space(1),
         minHeight: touchTarget,
         opacity: pressed ? 0.7 : 1,
         paddingVertical: space(1),
       })}
     >
-      <Text
-        style={{
-          color: colors.muted,
-          flex: 1,
-          flexShrink: 1,
-          fontFamily: fonts.body,
-          fontSize: type.body,
-          minWidth: 0,
-        }}
-      >
-        {label}
+      <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>{label}</Text>
+      <Text style={{ color: colors.text, fontFamily: fonts.mono, fontSize: type.body, minWidth: 0, width: '100%' }}>
+        {value}
       </Text>
-      <Text style={{ color: colors.text, flexShrink: 1, fontFamily: fonts.mono, fontSize: type.body }}>{value}</Text>
-      <Text style={{ color: colors.primary, flexShrink: 0, fontFamily: fonts.body, fontSize: type.caption }}>
+      <Text style={{ alignSelf: 'flex-end', color: colors.primary, fontFamily: fonts.body, fontSize: type.caption }}>
         Evidence ›
       </Text>
     </Pressable>
@@ -230,9 +218,14 @@ export function ErrorNotice({
 
 export function MissingNotice({ missing }: { missing: string[] }) {
   if (missing.length === 0) return null
+  const holderMissing = missing.includes('top holder addresses')
+  const remaining = missing.filter((item) => item !== 'top holder addresses')
+  const message = holderMissing
+    ? `Cannot verify: top holder addresses. Those numbers are left out rather than guessed. Reason: not returned by the data source, rate limited, or proxy unavailable.${remaining.length > 0 ? ` Cannot verify: ${remaining.join(', ')}. Those numbers are left out rather than guessed.` : ''}`
+    : `Cannot verify: ${remaining.join(', ')}. Those numbers are left out rather than guessed.`
   return (
     <Text accessibilityRole="alert" style={{ color: colors.unknown, fontFamily: fonts.body, fontSize: type.caption }}>
-      ⚠ Cannot verify: {missing.join(', ')}. Those numbers are left out rather than guessed.
+      ⚠ {message}
     </Text>
   )
 }
@@ -252,20 +245,17 @@ export function EvidenceRowView({ row, focus }: { row: EvidenceRow; focus?: bool
       }}
       testID={`evidence-${row.id}`}
     >
-      <View style={{ flexDirection: 'row', gap: space(1) }}>
+      <View style={{ gap: space(0.5) }}>
         <Text
           style={{
             color: colors.muted,
-            flex: 1,
-            flexShrink: 1,
             fontFamily: fonts.body,
             fontSize: type.body,
-            minWidth: 0,
           }}
         >
           {row.label}
         </Text>
-        <Text style={{ color: colors.text, flexShrink: 1, fontFamily: fonts.mono, fontSize: type.body }}>
+        <Text style={{ color: colors.text, fontFamily: fonts.mono, fontSize: type.body, minWidth: 0 }}>
           {row.value}
         </Text>
       </View>

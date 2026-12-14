@@ -205,12 +205,20 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   const poolVolume24hUsd = toNumber(poolAttributes?.volume_usd?.h24)
   const poolChange24hPct = toNumber(poolAttributes?.price_change_percentage?.h24)
 
-  // The public keyless API does not expose holder addresses. It may expose this
-  // aggregate in token info; use it only when CoinGecko actually returned it.
-  const top10Pct = toNumber(infoAttributes?.holders?.distribution_percentage?.top_10)
-  const topHolderAddresses = input.topHolders?.data?.attributes?.holders
+  // The public keyless API does not expose holder addresses. The optional proxy
+  // may return both addresses and percentages; use only fields CoinGecko returned.
+  const holderRows = input.topHolders?.data?.attributes?.holders
+  const topHolderAddresses = holderRows
     ?.map((holder) => holder.address)
     .filter((address): address is string => Boolean(address))
+  const proxyTop10Pct = holderRows
+    ?.slice(0, 10)
+    .map((holder) => toNumber(holder.percentage))
+    .filter((percentage): percentage is number => percentage !== undefined)
+  const top10Pct =
+    proxyTop10Pct && proxyTop10Pct.length > 0
+      ? proxyTop10Pct.reduce((total, percentage) => total + percentage, 0)
+      : toNumber(infoAttributes?.holders?.distribution_percentage?.top_10)
 
   const change7dPct = changeOverDays(input.ohlcv?.data.attributes.ohlcv_list, 7, input.now)
 
@@ -363,8 +371,10 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
     'top10',
     'Top 10 holder concentration',
     top10Pct === undefined ? undefined : `${top10Pct.toFixed(1)}%`,
-    'Aggregate top-10 holder distribution from token info. At or above the threshold raises a flag; holder addresses are not available on the public API.',
-    input.sources.info,
+    proxyTop10Pct && proxyTop10Pct.length > 0
+      ? 'Sum of the percentages returned for the first ten holders by the optional CoinGecko Pro top_holders endpoint.'
+      : 'Aggregate top-10 holder distribution from token info. At or above the threshold raises a flag; holder addresses are not available on the public API.',
+    proxyTop10Pct && proxyTop10Pct.length > 0 ? input.sources.topHolders : input.sources.info,
     `/networks/solana/tokens/${input.mint}/info`,
   )
   add(
@@ -411,8 +421,8 @@ export function buildTokenReport(input: BuildReportInput): TokenReport {
   const missing: string[] = []
   if (!input.token) missing.push('token data')
   if (!input.pools || (input.pools.data?.length ?? 0) === 0) missing.push('pools')
-  if (!topHolderAddresses?.length) missing.push('top holder addresses (Cannot verify)')
-  if (!infoAttributes?.holders?.distribution_percentage?.top_10) missing.push('holder concentration')
+  if (!topHolderAddresses?.length) missing.push('top holder addresses')
+  if (top10Pct === undefined) missing.push('holder concentration')
   if (security.mintAuthority === 'unknown' || security.freezeAuthority === 'unknown') {
     missing.push('mint/freeze authority (Cannot verify)')
   }

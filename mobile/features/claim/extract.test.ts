@@ -30,6 +30,14 @@ describe('extractTip', () => {
     ])
   })
 
+  it('extracts a mint on its own line from a shared BONK tip', () => {
+    const tip = extractTip('BONK is up 40% in 24h, get in now\nDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')
+
+    expect(tip.claimedPct).toBe(40)
+    expect(tip.window).toBe('24h')
+    expect(tip.mints).toEqual(['DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'])
+  })
+
   it('says when no window was stated instead of inventing one', () => {
     const tip = extractTip('$POPCAT up 12% and climbing')
 

@@ -6,7 +6,7 @@ import { colors, space } from '@/constants/theme'
 /** The shared page frame: dark surface, 8-point padding, one scroll owner. */
 export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?: boolean }>) {
   const insets = useSafeAreaInsets()
-  const contentStyle = [styles.content, { paddingBottom: space(5) + insets.bottom }]
+  const contentStyle = [styles.content, { paddingBottom: 24 + insets.bottom }]
   return (
     <SafeAreaView edges={['left', 'right']} style={styles.safe}>
       {scroll ? (

@@ -17,6 +17,7 @@ describe('calculateHypeReplay', () => {
 
     expect(result?.peakPrice).toBe(15)
     expect(result?.currentPrice).toBe(10)
+    expect(result?.currentAt).toBe(new Date(NOW).toISOString())
     expect(result?.dropPct).toBeCloseTo(33.33, 2)
     expect(result?.hoursSincePeak).toBe(1)
   })

@@ -1,5 +1,5 @@
-import { router } from 'expo-router'
-import { useState } from 'react'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { AppButton, Card } from '@/components/app-button'
 import { Screen } from '@/components/screen'
@@ -19,13 +19,22 @@ import {
   type,
 } from '@/constants/theme'
 
+const BONK_MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
+
 export default function HomeScreen() {
+  const params = useLocalSearchParams<{ focus?: string }>()
   const [input, setInput] = useState('')
   const [tip, setTip] = useState('')
+  const tipInputRef = useRef<React.ElementRef<typeof TextInput>>(null)
   const mint = normaliseMintInput(input)
   const valid = isMint(mint)
   const { language, setLanguage, t } = useLanguage()
   const { flagged } = useTipLog()
+  const focusTip = params.focus === 'tip'
+
+  useEffect(() => {
+    if (focusTip) tipInputRef.current?.focus()
+  }, [focusTip])
 
   return (
     <Screen>
@@ -43,8 +52,65 @@ export default function HomeScreen() {
 
       <Card>
         <Text style={{ color: colors.text, fontFamily: fonts.bodyMedium, fontSize: type.body }}>
-          A tip says a token went up. Paste the token address to see what the chain actually did, and where every number
-          comes from.
+          Paste what you were sent. TipCheck reads the claim on this phone, then checks it against CoinGecko.
+        </Text>
+        <TextInput
+          accessibilityHint="Paste the message you were sent. TipCheck reads the address, percentage and time window on this device."
+          accessibilityLabel="The tip you were sent"
+          autoFocus={focusTip}
+          multiline
+          onChangeText={setTip}
+          placeholder="e.g. $BONK is up 40% in the last 24 hours…"
+          placeholderTextColor={colors.muted}
+          ref={tipInputRef}
+          style={{
+            backgroundColor: colors.cardRaised,
+            borderColor: colors.border,
+            borderRadius: radius.card,
+            borderWidth: 1,
+            color: colors.text,
+            fontFamily: fonts.body,
+            fontSize: type.body,
+            minHeight: touchTarget * 2,
+            paddingHorizontal: space(1.5),
+            paddingVertical: space(1),
+            textAlignVertical: 'top',
+          }}
+          testID="tip-input"
+          value={tip}
+        />
+        <AppButton
+          accessibilityHint="Opens the confirm screen with the claim read from this tip"
+          disabled={tip.trim().length === 0}
+          onPress={() => router.push({ params: { text: tip }, pathname: '/confirm' })}
+          testID="read-tip"
+          title="Read this tip"
+        />
+        <AppButton
+          accessibilityHint="Opens the BONK example and checks its live data"
+          onPress={() =>
+            router.push({
+              params: {
+                claimPct: '40',
+                mint: BONK_MINT,
+                ticker: 'BONK',
+                window: '24h',
+              },
+              pathname: '/result',
+            })
+          }
+          testID="try-example-tip"
+          title="Try an example tip"
+          variant="secondary"
+        />
+      </Card>
+
+      <Card>
+        <Text style={{ color: colors.text, fontFamily: fonts.heading, fontSize: type.title }}>
+          Check a token without a tip
+        </Text>
+        <Text style={{ color: colors.muted, fontFamily: fonts.body, fontSize: type.body }}>
+          Paste a Solana mint to inspect live token data without checking a claim.
         </Text>
         <TextInput
           accessibilityHint="Paste a Solana token address, 32 to 44 base58 characters."
@@ -80,43 +146,6 @@ export default function HomeScreen() {
           onPress={() => router.push({ params: { mint }, pathname: '/result' })}
           testID="check-mint"
           title="Check this token"
-        />
-      </Card>
-
-      <Card>
-        <Text style={{ color: colors.text, fontFamily: fonts.bodyMedium, fontSize: type.body }}>
-          Got a tip? Paste what you were sent and TipCheck will read the claim out of it, then check it against
-          CoinGecko.
-        </Text>
-        <TextInput
-          accessibilityHint="Paste the message you were sent. TipCheck reads the address, the percentage and the time window on this device."
-          accessibilityLabel="The tip you were sent"
-          multiline
-          onChangeText={setTip}
-          placeholder="e.g. $BONK is up 40% in the last 24 hours…"
-          placeholderTextColor={colors.muted}
-          style={{
-            backgroundColor: colors.cardRaised,
-            borderColor: colors.border,
-            borderRadius: radius.card,
-            borderWidth: 1,
-            color: colors.text,
-            fontFamily: fonts.body,
-            fontSize: type.body,
-            minHeight: touchTarget * 2,
-            paddingHorizontal: space(1.5),
-            paddingVertical: space(1),
-            textAlignVertical: 'top',
-          }}
-          testID="tip-input"
-          value={tip}
-        />
-        <AppButton
-          accessibilityHint="Opens the confirm screen with the claim read from this tip"
-          disabled={tip.trim().length === 0}
-          onPress={() => router.push({ params: { text: tip }, pathname: '/confirm' })}
-          testID="read-tip"
-          title="Read this tip"
           variant="secondary"
         />
       </Card>
@@ -176,7 +205,7 @@ export default function HomeScreen() {
         })}
       </View>
 
-      <WalletPanel />
+      <WalletPanel compact />
 
       <AppButton onPress={() => router.push('/about')} title="Settings · About" variant="secondary" />
 

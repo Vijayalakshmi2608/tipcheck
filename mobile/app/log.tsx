@@ -1,5 +1,6 @@
 import { router } from 'expo-router'
 import { Alert, FlatList, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppButton, Card } from '@/components/app-button'
 import { Screen } from '@/components/screen'
 import { CLAIM_WINDOWS } from '@/features/claim/claim'
@@ -23,6 +24,7 @@ const VERDICT_ICON = { cannot_verify: '?', match: '✓', mismatch: '✕' } as co
 export default function LogScreen() {
   const { clear, entries, flagged, ready, remove } = useTipLog()
   const { t } = useLanguage()
+  const insets = useSafeAreaInsets()
 
   const confirmClear = () => {
     Alert.alert(t('clearLog'), 'This removes every saved check from this phone. It cannot be undone.', [
@@ -104,7 +106,7 @@ export default function LogScreen() {
   return (
     <Screen scroll={false}>
       <FlatList
-        contentContainerStyle={{ gap: space(2), paddingBottom: space(5) }}
+        contentContainerStyle={{ gap: space(2), paddingBottom: 24 + insets.bottom }}
         data={ready ? entries : []}
         keyExtractor={(entry) => entry.id}
         ListEmptyComponent={

@@ -12,6 +12,7 @@ export interface HypeReplay {
   peakAt: string
   hoursSincePeak: number
   currentPrice: number
+  currentAt: string
   dropPct: number
 }
 
@@ -61,6 +62,7 @@ export function calculateHypeReplay(
   const sampled = candles.filter((_, index) => index % step === 0 || index === candles.length - 1 || _ === peak)
 
   return {
+    currentAt: new Date(candles[candles.length - 1].timestamp * 1000).toISOString(),
     currentPrice: current,
     dropPct,
     hoursSincePeak: Math.max(0, (nowSeconds - peak.timestamp) / 3_600),

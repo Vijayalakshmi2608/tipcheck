@@ -16,9 +16,10 @@ function shortAddress(address: string) {
  * device's own wallet; every other phone falls back to plain Mobile Wallet
  * Adapter, which reaches any installed MWA wallet through Android's chooser.
  */
-export function WalletPanel() {
+export function WalletPanel({ compact = false }: { compact?: boolean }) {
   const {
     availability,
+    connect,
     connectWithMobileWallet,
     connectWithSeeker,
     connecting,
@@ -31,6 +32,37 @@ export function WalletPanel() {
   const [proof, setProof] = useState<string | null>(null)
   const [proofError, setProofError] = useState<string | null>(null)
   const [signing, setSigning] = useState(false)
+
+  if (compact) {
+    return (
+      <View accessibilityLabel="Wallet status" style={{ gap: space(0.5) }} testID="home-wallet-status">
+        {connection ? (
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: space(1) }}>
+            <Text style={{ color: colors.muted, flex: 1, fontFamily: fonts.body, fontSize: type.caption }}>
+              Wallet connected: {shortAddress(connection.address)}
+            </Text>
+            <AppButton
+              onPress={() => void disconnect()}
+              testID="home-disconnect"
+              title="Disconnect"
+              variant="secondary"
+            />
+          </View>
+        ) : (
+          <AppButton
+            disabled={connecting !== null}
+            onPress={() => void connect()}
+            testID="home-connect"
+            title={connecting === 'mwa' ? 'Waiting for wallet…' : 'Connect'}
+            variant="secondary"
+          />
+        )}
+        {error ? (
+          <Text style={{ color: colors.mismatch, fontFamily: fonts.body, fontSize: type.caption }}>⚠ {error}</Text>
+        ) : null}
+      </View>
+    )
+  }
 
   async function onSign() {
     setSigning(true)
