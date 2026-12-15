@@ -4,20 +4,50 @@ This directory is a separate Vercel project. It contains only serverless functio
 
 ## Vercel setup
 
-1. Create or select a Vercel project whose root directory is `api-proxy`.
-2. Add the environment variable `COINGECKO_API_KEY` in Vercel for Preview and Production. Paste the value in the Vercel dashboard or CLI prompt; do not put it in `.env`, Git, or GitHub Actions logs.
-3. Deploy with `vercel --prod` from this directory.
-4. Set the mobile app's optional public variable to the deployed API prefix, for example:
+1. Create or select a Vercel project whose **Root Directory** is `api-proxy`.
+2. Set `COINGECKO_API_KEY` in Vercel for Preview and Production. Enter it in the Vercel dashboard or CLI prompt; do not put it in `.env`, Git, GitHub Actions, or logs.
+3. Use the Node.js 24 runtime in the Vercel project settings.
+4. Deploy the `api-proxy` directory with Vercel. This project uses serverless functions and does not need a build command.
+5. In the mobile app, `EXPO_PUBLIC_API_BASE_URL` may be either the host or the host plus `/api`; both are normalized to the same value:
 
 ```text
-EXPO_PUBLIC_API_BASE_URL=https://tipcheck-proxy.example.vercel.app/api
+EXPO_PUBLIC_API_BASE_URL=https://tipcheck-api-proxy-ds1i.vercel.app
 ```
 
-The mobile app tries this proxy first and falls back to the keyless public GeckoTerminal API when the proxy is unavailable or rate-limited.
+or:
 
-## Allowlisted routes
+```text
+EXPO_PUBLIC_API_BASE_URL=https://tipcheck-api-proxy-ds1i.vercel.app/api
+```
 
-The proxy forwards only GET requests for the app's required routes:
+The app normalizes the first form to `https://tipcheck-api-proxy-ds1i.vercel.app/api`, then appends the same relative paths listed below. It tries the proxy first and falls back to the keyless public GeckoTerminal API when the proxy fails or is rate-limited.
+
+## Exact public URLs
+
+Replace `{mint}` with a Solana mint and `{pool}` with a GeckoTerminal pool address.
+
+```text
+GET https://tipcheck-api-proxy-ds1i.vercel.app/api/health
+GET https://tipcheck-api-proxy-ds1i.vercel.app/api/networks/solana/tokens/{mint}
+GET https://tipcheck-api-proxy-ds1i.vercel.app/api/networks/solana/tokens/{mint}/info
+GET https://tipcheck-api-proxy-ds1i.vercel.app/api/networks/solana/tokens/{mint}/pools
+GET https://tipcheck-api-proxy-ds1i.vercel.app/api/networks/solana/tokens/{mint}/top_holders
+GET https://tipcheck-api-proxy-ds1i.vercel.app/api/networks/solana/pools/{pool}/ohlcv/hour?limit=1000
+GET https://tipcheck-api-proxy-ds1i.vercel.app/api/networks/solana/pools/{pool}/ohlcv/day?limit=1000
+GET https://tipcheck-api-proxy-ds1i.vercel.app/api/simple/price?ids=tether&vs_currencies=usd,inr
+```
+
+For example, the BONK holder URL is:
+
+```text
+https://tipcheck-api-proxy-ds1i.vercel.app/api/networks/solana/tokens/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263/top_holders
+```
+
+`/api/health` is served by `api/health.ts`. Every other `/api/...` URL is explicitly rewritten by `vercel.json` to `api/route.ts`, which delegates to the documented handler. The older `api/[...path].ts` file remains as a direct compatibility route, but deployment no longer relies on it alone.
+
+## Allowlisted routes and upstream mapping
+
+The proxy forwards only GET requests for these app-relative routes:
 
 - `networks/solana/tokens/{mint}`
 - `networks/solana/tokens/{mint}/info`
@@ -27,11 +57,23 @@ The proxy forwards only GET requests for the app's required routes:
 - `networks/solana/pools/{pool}/ohlcv/day`
 - `simple/price`
 
-All other paths return JSON `404`. Upstream 429 responses return JSON `429`; upstream failures return JSON `502`. Successful responses are cached in memory for 60 seconds per serverless instance. `/api/health` returns only `{ "ok": true }`.
+Token, pool, OHLCV, and top-holder routes map to CoinGecko Pro's `/api/v3/onchain/...` namespace. Simple price maps to `/api/v3/simple/price`. The upstream request uses `x-cg-pro-api-key` from `process.env.COINGECKO_API_KEY`. Secrets are never logged or returned.
 
-For token, pool, OHLCV, and top-holder paths, the proxy maps the app-relative route to CoinGecko Pro's documented `/onchain/networks/...` namespace. Simple price remains `/simple/price`. The upstream request uses `https://pro-api.coingecko.com/api/v3` and sends `x-cg-pro-api-key` from `process.env.COINGECKO_API_KEY`. Secrets are never logged or returned.
+All other paths return JSON `404`. Upstream 429 responses return JSON `429`; upstream failures return JSON `502`. Successful responses are cached in memory for 60 seconds per serverless instance.
 
-The route shapes were checked against CoinGecko's [top-holder documentation](https://docs.coingecko.com/reference/top-token-holders-token-address), [pool OHLCV documentation](https://docs.coingecko.com/reference/pool-ohlcv-contract-address), [simple-price documentation](https://docs.coingecko.com/reference/simple-price), and [Pro authentication documentation](https://docs.coingecko.com/reference/authentication).
+## Vercel checks after deployment
+
+Check these in order:
+
+```bash
+curl -i https://tipcheck-api-proxy-ds1i.vercel.app/api/health
+curl -i "https://tipcheck-api-proxy-ds1i.vercel.app/api/networks/solana/tokens/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263/top_holders"
+curl -i https://tipcheck-api-proxy-ds1i.vercel.app/api/accounts/secret
+```
+
+Expected results are HTTP 200 JSON `{ "ok": true }` for health, a proxy response or a JSON upstream error for the holder route, and JSON HTTP 404 with `route_not_allowed` for the undocumented route. A platform `text/plain` `x-vercel-error: NOT_FOUND` means the rewrite/function was not deployed from the `api-proxy` root directory.
+
+In the Vercel dashboard, verify the project root is exactly `api-proxy`, the deployment includes `api/route.ts`, `api/health.ts`, `lib/allowlist.ts`, and `lib/routing.ts`, and `COINGECKO_API_KEY` is configured for the environment being tested. Do not paste the key into this README or any command output.
 
 ## Local checks
 

@@ -18,9 +18,17 @@ function json(res: VercelResponse, status: number, body: unknown) {
     .send(body);
 }
 
-function routePath(req: VercelRequest): string {
+export function routePath(req: VercelRequest): string {
   const value = req.query.path;
   return (Array.isArray(value) ? value : [value ?? ""])
+    .flatMap((part) => part.split("/"))
+    .map((part) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    })
     .filter(Boolean)
     .join("/");
 }
