@@ -12,7 +12,14 @@ export const MINT_CACHE_TTL_MS = 300_000
 const MAX_RATE_LIMIT_RETRIES = 2
 const RETRY_DELAYS_MS = [250, 750]
 const PUBLIC_API_VERSION = '20230203'
-const configuredProxyBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, '')
+
+function normalizeProxyBaseUrl(value: string | undefined): string | undefined {
+  const trimmed = value?.trim().replace(/\/+$/, '')
+  if (!trimmed) return undefined
+  return /\/api$/i.test(trimmed) ? trimmed : `${trimmed}/api`
+}
+
+const configuredProxyBaseUrl = normalizeProxyBaseUrl(process.env.EXPO_PUBLIC_API_BASE_URL)
 
 export class ApiError extends Error {
   constructor(
@@ -27,6 +34,12 @@ export class ApiError extends Error {
 }
 
 export type ApiSource = 'proxy' | 'public'
+
+export type ApiRequestStatus =
+  | { kind: 'not-attempted'; label: 'No request yet' }
+  | { kind: 'proxy-ok'; label: 'Proxy ok' }
+  | { kind: 'proxy-failed'; label: string; code: string }
+  | { kind: 'public-fallback'; label: 'Fell back to public API' }
 
 export interface ApiResponse<T> {
   data: T
@@ -56,29 +69,53 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>()
 const inFlight = new Map<string, Promise<ApiResponse<unknown>>>()
+let lastRequestStatus: ApiRequestStatus = { kind: 'not-attempted', label: 'No request yet' }
 
 const RATE_LIMIT_MESSAGE = 'CoinGecko public data is rate-limited right now.'
 const defaultSleep = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds))
 
 export function clearApiCache() {
   cache.clear()
+  lastRequestStatus = { kind: 'not-attempted', label: 'No request yet' }
 }
 
 export function proxyBaseUrl(): string | undefined {
   return configuredProxyBaseUrl
 }
 
+export { normalizeProxyBaseUrl }
+
+export function lastApiRequestStatus(): ApiRequestStatus {
+  return lastRequestStatus
+}
+
 export async function getJson<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
   const shouldTryProxy = !options.baseUrl && Boolean(configuredProxyBaseUrl) && options.allowProxyFallback !== false
   if (shouldTryProxy) {
     try {
-      return await getJsonAtBase<T>(path, { ...options, allowProxyFallback: false, baseUrl: configuredProxyBaseUrl })
+      const response = await getJsonAtBase<T>(path, {
+        ...options,
+        allowProxyFallback: false,
+        baseUrl: configuredProxyBaseUrl,
+      })
+      lastRequestStatus = { kind: 'proxy-ok', label: 'Proxy ok' }
+      return response
     } catch (error) {
       if (isAbortError(error)) throw error
-      return await getJsonAtBase<T>(path, { ...options, allowProxyFallback: false, baseUrl: GECKO_TERMINAL_BASE_URL })
+      const code = error instanceof ApiError ? String(error.status || error.code) : 'unknown'
+      lastRequestStatus = { kind: 'proxy-failed', label: `Proxy failed with code ${code}`, code }
+      const response = await getJsonAtBase<T>(path, {
+        ...options,
+        allowProxyFallback: false,
+        baseUrl: GECKO_TERMINAL_BASE_URL,
+      })
+      lastRequestStatus = { kind: 'public-fallback', label: 'Fell back to public API' }
+      return response
     }
   }
-  return await getJsonAtBase<T>(path, options)
+  const response = await getJsonAtBase<T>(path, options)
+  if (response.source === 'public') lastRequestStatus = { kind: 'public-fallback', label: 'Fell back to public API' }
+  return response
 }
 
 async function getJsonAtBase<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {

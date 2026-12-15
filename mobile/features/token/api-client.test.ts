@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, clearApiCache, GECKO_TERMINAL_BASE_URL, getJson, poolPaths, tokenPaths } from './api-client'
+import {
+  ApiError,
+  clearApiCache,
+  GECKO_TERMINAL_BASE_URL,
+  getJson,
+  normalizeProxyBaseUrl,
+  poolPaths,
+  tokenPaths,
+} from './api-client'
 
 function respond(body: unknown, init: ResponseInit = {}) {
   return new Response(JSON.stringify(body), {
@@ -84,6 +92,11 @@ describe('getJson', () => {
 })
 
 describe('public paths', () => {
+  it('normalizes a Vercel host with or without /api to the same proxy prefix', () => {
+    expect(normalizeProxyBaseUrl('https://proxy.example.vercel.app')).toBe('https://proxy.example.vercel.app/api')
+    expect(normalizeProxyBaseUrl('https://proxy.example.vercel.app/api/')).toBe('https://proxy.example.vercel.app/api')
+  })
+
   it('builds network-scoped token and pool paths', () => {
     expect(tokenPaths.token('abc')).toBe('/networks/solana/tokens/abc')
     expect(tokenPaths.info('abc')).toBe('/networks/solana/tokens/abc/info')
